@@ -1,0 +1,79 @@
+## MCQ
+Question: Quel est l'un des concepts fondamentaux du paradigme fonctionnel mentionné dans la section "Core concepts"?
+A) Mutabilité
+B) Héritage
+C) Immuabilité
+D) Boucles
+Correct Answer: C
+
+## MCQ
+Question: En quelle année Lisp, le premier langage fonctionnel, a-t-il été créé?
+A) 1930
+B) 1959
+C) 1990
+D) 2003
+Correct Answer: B
+
+## MCQ
+Question: Selon la définition du paragraphe "first step in Functional programming", qu'est-ce que la programmation fonctionnelle implique sur la nature des éléments?
+A) Tout est une variable.
+B) Tout est une instruction.
+C) Tout est une fonction.
+D) Tout est un objet.
+Correct Answer: C
+
+## MCQ
+Question: Quelle est la principale différence entre la programmation impérative et fonctionnelle concernant les variables et les boucles?
+A) Impérative utilise des valeurs, Fonctionnelle utilise des variables.
+B) Impérative utilise des boucles, Fonctionnelle utilise des fonctions.
+C) Impérative utilise des fonctions, Fonctionnelle utilise des boucles.
+D) Impérative utilise la composition, Fonctionnelle utilise l'héritage.
+Correct Answer: B
+
+## MCQ
+Question: Que représente le concept d'«accumulator» dans le contexte des fonctions récursives?
+A) Une fonction qui contient déjà des données connues ou calculées.
+B) Une variable qui ne peut pas être modifiée.
+C) Une valeur qui contient déjà des données connues ou calculées.
+D) Un type de boucle optimisée pour la récursion.
+Correct Answer: C
+
+## MCQ
+Question: Qu'est-ce qui caractérise une fonction d'ordre supérieur (Higher order function)?
+A) Elle ne prend aucun paramètre.
+B) Elle prend un ou plusieurs nombres comme entrée et retourne un nombre.
+C) Elle prend une ou plusieurs fonctions comme entrée et/ou retourne une fonction.
+D) Elle ne peut pas être utilisée avec des fonctions anonymes.
+Correct Answer: C
+
+## MCQ
+Question: Quelle est l'utilité principale de l'évaluation paresseuse (Lazy evaluation)?
+A) Augmenter la vitesse de compilation.
+B) Éviter les calculs inutiles.
+C) Rendre le code plus facile à lire.
+D) Activer la mutabilité des données.
+Correct Answer: B
+
+## MCQ
+Question: Selon le texte, quel est le "mal absolu" du développeur, souvent associé au modèle d'état de la programmation procédurale?
+A) Les algorithmes complexes.
+B) Le manque de documentation.
+C) Les effets de bord (side effect).
+D) Les interfaces utilisateur inefficaces.
+Correct Answer: C
+
+## MCQ
+Question: Comment une fonction pure est-elle définie?
+A) Elle doit toujours modifier l'état externe lorsqu'elle est appelée avec les mêmes paramètres.
+B) Elle doit toujours retourner la même valeur lorsqu'elle est appelée avec les mêmes paramètres.
+C) Elle ne doit jamais prendre de paramètres.
+D) Elle doit toujours imprimer un message à l'écran.
+Correct Answer: B
+
+## MCQ
+Question: Quel est l'un des inconvénients de la programmation fonctionnelle mentionné dans la section "Cons"?
+A) Code difficile à écrire.
+B) Les développeurs qualifiés sont plus difficiles à trouver.
+C) Nécessite trop de mémoire.
+D) Moins performant pour le calcul parallèle.
+Correct Answer: B
