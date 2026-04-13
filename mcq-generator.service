@@ -1,0 +1,28 @@
+[Unit]
+Description=AI-powered MCQ Generator (Flask)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/somebody/Documents/AI-powered-MCQ-Generator
+
+# Put secrets/config in this file (create it):
+#   ~/.config/mcq-generator.env
+# Example content:
+#   GOOGLE_API_KEY=YOUR_KEY_HERE
+#   GEMINI_MODEL=gemini-2.5-flash
+EnvironmentFile=%h/.config/mcq-generator.env
+
+Environment=PYTHONUNBUFFERED=1
+
+ExecStart=/home/somebody/Documents/AI-powered-MCQ-Generator/venv/bin/python /home/somebody/Documents/AI-powered-MCQ-Generator/app.py
+Restart=on-failure
+RestartSec=2
+
+# Hardening (safe defaults)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
