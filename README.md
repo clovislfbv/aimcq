@@ -41,6 +41,35 @@ python -c "import google.generativeai as genai, os; genai.configure(api_key=os.e
 python3 app.py
 ```
 
+## Run as a service (systemd --user)
+
+```bash
+mkdir -p ~/.config/systemd/user ~/.config
+cp systemd/mcq-generator.service ~/.config/systemd/user/mcq-generator.service
+printf 'GOOGLE_API_KEY=YOUR_KEY_HERE\nGEMINI_MODEL=gemini-2.5-flash\n' > ~/.config/mcq-generator.env
+systemctl --user daemon-reload
+systemctl --user enable --now mcq-generator
+```
+
+## Run with Docker Compose (port 80)
+
+1) Create a `.env` file next to `docker-compose.yml`:
+
+```bash
+cat > .env <<'EOF'
+GOOGLE_API_KEY=YOUR_KEY_HERE
+# GEMINI_MODEL=gemini-2.5-flash
+EOF
+```
+
+2) Build and start:
+
+```bash
+docker compose up --build
+```
+
+Then open: `http://localhost/`
+
 
 ![WhatsApp Image 2024-10-20 at 17 18 59_dd44d295](https://github.com/user-attachments/assets/0252bcde-1236-4fc9-951c-c100ef89bc12)
 

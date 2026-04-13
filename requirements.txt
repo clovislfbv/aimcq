@@ -1,0 +1,6 @@
+Flask
+pdfplumber
+python-docx
+google-generativeai
+fpdf2
+gunicorn

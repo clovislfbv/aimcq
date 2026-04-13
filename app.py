@@ -12,7 +12,6 @@ _gemini_model = None
 _banned_model_names: set[str] = set()
 
 # Set your API key
-os.environ["GOOGLE_API_KEY"] = "AQ.Ab8RN6Ig4Ydn8TkF06oyM4Dl_iK7b-m_YnlZBjouiK9tCBv0lg"
 def _configure_genai():
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:
