@@ -9,17 +9,23 @@ import google.genai as genai
 from fpdf import FPDF  
 
 _gemini_model = None
+_gemini_client = None
 _banned_model_names: set[str] = set()
 
-# Set your API key
-def _configure_genai():
+def _get_gemini_client():
+    global _gemini_client
+    if _gemini_client is not None:
+        return _gemini_client
+
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         raise RuntimeError(
             "Missing GOOGLE_API_KEY environment variable. "
             "Set it before running the app (do not hard-code it in source)."
         )
-    genai.configure(api_key=api_key)
+
+    _gemini_client = genai.Client(api_key=api_key)
+    return _gemini_client
 
 
 def _model_name_variants(name: str) -> list[str]:
@@ -34,8 +40,9 @@ def _model_name_variants(name: str) -> list[str]:
 def _select_gemini_model_name(preferred: str | None = None, banned: set[str] | None = None) -> str:
     preferred = (preferred or "").strip()
     banned = banned or set()
+    client = _get_gemini_client()
     try:
-        models = list(genai.list_models())
+        models = list(client.models.list())
     except Exception:
         models = []
 
@@ -98,14 +105,14 @@ def _select_gemini_model_name(preferred: str | None = None, banned: set[str] | N
 
 
 def get_gemini_model():
-    global _gemini_model
+    global _gemini_model, _gemini_client
+    client = _get_gemini_client()
     if _gemini_model is not None:
-        return _gemini_model
+        return client, _gemini_model
 
-    _configure_genai()
     model_name = _select_gemini_model_name(os.environ.get("GEMINI_MODEL"), banned=_banned_model_names)
-    _gemini_model = genai.GenerativeModel(model_name)
-    return _gemini_model
+    _gemini_model = model_name
+    return client, _gemini_model
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads/'
@@ -131,7 +138,7 @@ def extract_text_from_file(file_path):
     return None
 
 def Question_mcqs_generator(input_text, num_questions):
-    model = get_gemini_model()
+    client, model_name = get_gemini_model()
     prompt = f"""
     You are an AI assistant helping the user generate multiple-choice questions (MCQs) based on the following text:
     '{input_text}'
@@ -156,7 +163,7 @@ def Question_mcqs_generator(input_text, num_questions):
     Correct Answer: [A/B/C/D]
     """
     try:
-        response = model.generate_content(prompt).text.strip()
+        response = client.models.generate_content(model=model_name, contents=prompt).text.strip()
     except Exception as e:
         try:
             from google.api_core.exceptions import NotFound
@@ -166,7 +173,7 @@ def Question_mcqs_generator(input_text, num_questions):
         if NotFound and isinstance(e, NotFound):
             global _gemini_model
             try:
-                failed_name = getattr(model, "model_name", None) or getattr(model, "model", None)
+                failed_name = model_name
             except Exception:
                 failed_name = None
 
@@ -174,8 +181,8 @@ def Question_mcqs_generator(input_text, num_questions):
                 _banned_model_names.update(_model_name_variants(str(failed_name)))
 
             _gemini_model = None
-            model = get_gemini_model()
-            response = model.generate_content(prompt).text.strip()
+            client, model_name = get_gemini_model()
+            response = client.models.generate_content(model=model_name, contents=prompt).text.strip()
         else:
             raise
     return response
