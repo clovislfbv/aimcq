@@ -5,7 +5,7 @@ import pdfplumber
 import docx
 import csv
 from werkzeug.utils import secure_filename
-import google.generativeai as genai
+import google.genai as genai
 from fpdf import FPDF  
 
 _gemini_model = None
