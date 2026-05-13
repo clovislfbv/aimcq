@@ -1,0 +1,3 @@
+[submodule "france-student-ai-api-wrapper"]
+    path = france-student-ai-api-wrapper
+    url = git@github.com:clovislfbv/france-student-ai-api-wrapper.git
