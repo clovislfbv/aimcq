@@ -1,8 +1,22 @@
 services:
+  france-student-api:
+    build: ./france-student-ai-api-wrapper
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+    env_file:
+      - ./france-student-ai-api-wrapper/.env
+    restart: unless-stopped
+
   mcq-app:
     build: .
     ports:
       - "80:8000"
     env_file:
       - .env
+    environment:
+      - FRANCE_STUDENT_API_URL=http://france-student-api:3000
+    depends_on:
+      - france-student-api
     restart: unless-stopped

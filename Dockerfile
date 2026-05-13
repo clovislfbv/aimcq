@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy app source
 COPY app.py ./
 COPY templates ./templates
+COPY DejaVuSerif.ttf ./
 
 # App writes these folders at runtime
 RUN mkdir -p uploads results

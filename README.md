@@ -2,51 +2,133 @@ In this project, building a web application using Flask, which allows users to u
 
 ## Setup
 
-### 1) Create and activate a virtual environment
+### Using Docker Compose (Recommended)
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
+The easiest way to run this application is using Docker Compose, which will automatically set up both the MCQ generator app and the France Student AI API wrapper.
 
-### 2) Install dependencies
+#### Prerequisites
 
-```bash
-pip install flask pdfplumber python-docx google-generativeai fpdf2
-```
+- Docker and Docker Compose installed
 
-### 3) Configure Gemini API access
+#### Steps
 
-This app reads credentials from environment variables.
+1. **Configure France Student credentials**
 
-- `GOOGLE_API_KEY` (required): your API key from Google AI Studio / Gemini
-- `GEMINI_MODEL` (optional): override the model name used by the app
+   Copy the example environment file and update it with your France Student credentials:
 
-Example:
+   ```bash
+   cp france-student-ai-api-wrapper/.env.example france-student-ai-api-wrapper/.env
+   ```
 
-```bash
-export GOOGLE_API_KEY="YOUR_KEY_HERE"
-export GEMINI_MODEL="gemini-1.5-flash"  # optional
-```
+   Edit `france-student-ai-api-wrapper/.env` and add your credentials:
 
-To see which models your key can access (this depends on quota/region/tier), run:
+   ```
+   LOGIN_USER=your_username
+   LOGIN_PASS=your_password
+   ```
 
-```bash
-python -c "import google.generativeai as genai, os; genai.configure(api_key=os.environ['GOOGLE_API_KEY']); print('\n'.join(m.name for m in genai.list_models() if 'generateContent' in (m.supported_generation_methods or [])))"
-```
+   Also update the main `.env` file if needed (the MCQ app will use these credentials):
 
-### 4) Run the app
+   ```bash
+   cp .env .env.bak  # backup original
+   ```
 
-```bash
-python3 app.py
-```
+   Edit `.env` and set:
+
+   ```
+   FRANCE_STUDENT_USER=your_username
+   FRANCE_STUDENT_PASS=your_password
+   ```
+
+2. **Build and start the services**
+
+   ```bash
+   docker-compose up --build
+   ```
+
+   This will:
+   - Build and start the France Student AI API wrapper on port 3000
+   - Build and start the MCQ generator app on port 80
+
+3. **Access the application**
+
+   Open your browser and go to: `http://localhost`
+
+### Local Development Setup
+
+For local development without Docker:
+
+1. **Create and activate a virtual environment**
+
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+
+2. **Install Python dependencies**
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. **Install Node.js dependencies for the API wrapper**
+
+   ```bash
+   cd france-student-ai-api-wrapper
+   npm install
+   cd ..
+   ```
+
+4. **Configure France Student credentials**
+
+   Create a `.env` file in the project root:
+
+   ```
+   FRANCE_STUDENT_USER=your_username
+   FRANCE_STUDENT_PASS=your_password
+   FRANCE_STUDENT_API_URL=http://localhost:3000
+   ```
+
+   Create a `.env` file in `france-student-ai-api-wrapper/`:
+
+   ```
+   LOGIN_USER=your_username
+   LOGIN_PASS=your_password
+   PORT=3000
+   ```
+
+5. **Start the France Student API wrapper** (in a separate terminal)
+
+   ```bash
+   cd france-student-ai-api-wrapper
+   npm start
+   ```
+
+6. **Start the Flask app**
+
+   ```bash
+   python3 app.py
+   ```
+
+   The app will be available at: `http://localhost:8000`
+
+## How It Works
+
+The application now uses the France Student AI API for generating MCQs:
+
+1. User uploads a document (PDF, TXT, or DOCX)
+2. The Flask app extracts text from the document
+3. It sends a prompt to the France Student AI API wrapper
+4. The wrapper authenticates with France Student and calls their AI service
+5. The response is parsed and formatted as MCQs
+6. Results are displayed and downloadable as TXT or PDF
 
 ## Run as a service (systemd --user)
 
 ```bash
 mkdir -p ~/.config/systemd/user ~/.config
-cp systemd/mcq-generator.service ~/.config/systemd/user/mcq-generator.service
-printf 'GOOGLE_API_KEY=YOUR_KEY_HERE\nGEMINI_MODEL=gemini-2.5-flash\n' > ~/.config/mcq-generator.env
+cp mcq-generator.service ~/.config/systemd/user/mcq-generator.service
+printf 'FRANCE_STUDENT_USER=your_username\nFRANCE_STUDENT_PASS=your_password\n' > ~/.config/mcq-generator.env
 systemctl --user daemon-reload
 systemctl --user enable --now mcq-generator
 ```

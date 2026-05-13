@@ -5,114 +5,244 @@ import pdfplumber
 import docx
 import csv
 from werkzeug.utils import secure_filename
-import google.genai as genai
+import requests
 from fpdf import FPDF  
+import json
+import time  
+import unicodedata
+import logging
 
-_gemini_model = None
-_gemini_client = None
-_banned_model_names: set[str] = set()
+def get_france_student_api_url():
+    """Get the France Student AI API URL from environment"""
+    return os.environ.get("FRANCE_STUDENT_API_URL", "http://localhost:3000")
 
-def _get_gemini_client():
-    global _gemini_client
-    if _gemini_client is not None:
-        return _gemini_client
-
-    api_key = os.environ.get("GOOGLE_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "Missing GOOGLE_API_KEY environment variable. "
-            "Set it before running the app (do not hard-code it in source)."
-        )
-
-    _gemini_client = genai.Client(api_key=api_key)
-    return _gemini_client
+def get_france_student_credentials():
+    """Get France Student credentials from environment"""
+    username = os.environ.get("FRANCE_STUDENT_USER")
+    password = os.environ.get("FRANCE_STUDENT_PASS")
+    return username, password
 
 
-def _model_name_variants(name: str) -> list[str]:
-    name = (name or "").strip()
-    if not name:
-        return []
-    if name.startswith("models/"):
-        return [name, name.removeprefix("models/")]
-    return [name, f"models/{name}"]
+logging.basicConfig(
+    level=logging.INFO,
+    format="[%(asctime)s] %(levelname)s in %(name)s: %(message)s",
+)
 
 
-def _select_gemini_model_name(preferred: str | None = None, banned: set[str] | None = None) -> str:
-    preferred = (preferred or "").strip()
-    banned = banned or set()
-    client = _get_gemini_client()
+def _unicode_snapshot(value: str, limit: int = 240) -> str:
+    text = value or ""
+    sample = text[:limit]
+    escaped = sample.encode("unicode_escape", errors="backslashreplace").decode("ascii", errors="ignore")
+    non_ascii = sorted({ch for ch in sample if ord(ch) > 127})
+    if non_ascii:
+        codepoints = ", ".join(f"{ch}=U+{ord(ch):04X}" for ch in non_ascii[:20])
+    else:
+        codepoints = "none"
+    return f"len={len(text)} sample={escaped} non_ascii={codepoints}"
+
+
+def _log_text(stage: str, value: str):
+    logging.info("%s | %s", stage, _unicode_snapshot(value))
+
+
+def _repair_mojibake(value: str) -> str:
+    text = value or ""
+    if not text:
+        return text
+
+    # Common symptom of UTF-8 text decoded as latin-1/cp1252.
+    if any(marker in text for marker in ("Ã", "Â", "â")):
+        try:
+            repaired = text.encode("latin1").decode("utf-8")
+            # Keep the repaired version only when it looks materially better.
+            if repaired.count("Ã") < text.count("Ã") or repaired.count("â") < text.count("â"):
+                return repaired
+        except Exception:
+            pass
+
+    return text
+
+def call_france_student_api(prompt, username=None, password=None):
+    """Call the France Student AI API wrapper to generate content"""
+    api_url = get_france_student_api_url()
+    chat_endpoint = f"{api_url}/api/chat"
+
+    _log_text("API prompt", prompt)
+    
+    # Use provided credentials or fall back to environment variables
+    if not username or not password:
+        env_username, env_password = get_france_student_credentials()
+        username = username or env_username
+        password = password or env_password
+    
+    payload = {
+        "message": prompt,
+        "newChat": True,
+    }
+    
+    # Only include credentials if provided
+    if username:
+        payload["username"] = username
+    if password:
+        payload["password"] = password
+    
     try:
-        models = list(client.models.list())
-    except Exception:
-        models = []
+        # Make the request with streaming response
+        response = requests.post(chat_endpoint, json=payload, stream=True, timeout=120)
+    except Exception as e:
+        raise RuntimeError(f"HTTP request to France Student API failed: {e}")
 
-    def supports_generate_content(m) -> bool:
-        methods = getattr(m, "supported_generation_methods", None) or []
-        return any(str(x).replace("_", "").lower() == "generatecontent" for x in methods)
+    # If wrapper returned an error status, try to include body for diagnostics
+    if response.status_code != 200:
+        try:
+            body = response.text
+        except Exception:
+            body = '<unreadable body>'
+        raise RuntimeError(f"France Student API returned HTTP {response.status_code}: {body}")
 
-    if preferred:
-        preferred_variants = set(_model_name_variants(preferred))
-        for m in models:
-            if (
-                getattr(m, "name", None) in preferred_variants
-                and supports_generate_content(m)
-                and getattr(m, "name", None) not in banned
-            ):
-                return m.name
-        # Preferred not available (or not compatible) -> ignore and auto-select.
+    # Parse SSE-style stream. Be liberal: accept JSON under several keys,
+    # or raw 'data:' text.
+    full_response = None
+    logging.info("France Student API response status=%s content_type=%s", response.status_code, response.headers.get("Content-Type"))
 
-    candidates = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-latest",
-        "gemini-2.5-pro",
-        "gemini-2.5-pro-latest",
-        "gemini-2.0-flash-lite",
-        "gemini-1.5-flash",
-        "gemini-1.5-flash-latest",
-        "gemini-1.5-pro",
-        "gemini-1.5-pro-latest",
-        "gemini-1.0-pro",
-        "models/gemini-2.5-flash",
-        "models/gemini-2.5-flash-latest",
-        "models/gemini-2.5-pro",
-        "models/gemini-2.5-pro-latest",
-        "models/gemini-2.0-flash-lite",
-        "models/gemini-1.5-flash",
-        "models/gemini-1.5-flash-latest",
-        "models/gemini-1.5-pro",
-        "models/gemini-1.5-pro-latest",
-        "models/gemini-1.0-pro",
-    ]
+    # Requests may guess a non-UTF-8 encoding for text/event-stream; force UTF-8.
+    response.encoding = "utf-8"
 
-    available_names = {getattr(m, "name", None) for m in models if supports_generate_content(m)}
-    for name in candidates:
-        if name in available_names and name not in banned:
-            return name
+    try:
+        for raw_line in response.iter_lines(decode_unicode=False):
+            if not raw_line:
+                continue
 
-    for m in models:
-        if (
-            supports_generate_content(m)
-            and getattr(m, "name", None)
-            and getattr(m, "name", None) not in banned
-        ):
-            return m.name
+            line = raw_line.decode("utf-8", errors="replace").strip()
 
-    # If list_models failed or returned nothing, fall back to a commonly-available model name.
-    for fallback in ("gemini-2.5-flash", "gemini-1.5-flash", "gemini-1.0-pro"):
-        if fallback not in banned:
-            return fallback
-    return "gemini-1.0-pro"
+            # Ignore SSE event headers like:
+            # event:completed
+            if line.startswith("event:"):
+                continue
 
+            # Extract SSE data payload
+            if line.startswith("data:"):
+                data_part = line[len("data:"):].strip()
+            else:
+                data_part = line
 
-def get_gemini_model():
-    global _gemini_model, _gemini_client
-    client = _get_gemini_client()
-    if _gemini_model is not None:
-        return client, _gemini_model
+            if not data_part or data_part == "[DONE]":
+                continue
 
-    model_name = _select_gemini_model_name(os.environ.get("GEMINI_MODEL"), banned=_banned_model_names)
-    _gemini_model = model_name
-    return client, _gemini_model
+            # Parse JSON if possible
+            parsed = None
+            try:
+                parsed = json.loads(data_part)
+            except Exception:
+                pass
+
+            candidate = None
+
+            if isinstance(parsed, dict):
+
+                # NEW FORMAT:
+                # {
+                #   "chat_id": "...",
+                #   "message": {
+                #       "content": "..."
+                #   }
+                # }
+                if "message" in parsed and isinstance(parsed["message"], dict):
+                    candidate = parsed["message"].get("content")
+
+                # Existing format
+                if not candidate and "response" in parsed and isinstance(parsed["response"], dict):
+                    candidate = (
+                        parsed["response"].get("content")
+                        or parsed["response"].get("text")
+                    )
+
+                # Generic top-level fields
+                if not candidate:
+                    candidate = (
+                        parsed.get("content")
+                        or parsed.get("result")
+                        or parsed.get("text")
+                    )
+
+                # OpenAI-style choices
+                if not candidate and "choices" in parsed and isinstance(parsed["choices"], list):
+                    parts = []
+
+                    for c in parsed["choices"]:
+                        if not isinstance(c, dict):
+                            continue
+
+                        if "delta" in c and isinstance(c["delta"], dict):
+                            parts.append(
+                                c["delta"].get("content", "")
+                                or c["delta"].get("text", "")
+                            )
+                        else:
+                            parts.append(
+                                c.get("text", "")
+                                or c.get("content", "")
+                            )
+
+                    candidate = "".join(p for p in parts if p)
+
+            elif isinstance(parsed, str):
+                candidate = parsed
+
+            # Plain-text fallback
+            if not candidate and parsed is None:
+                candidate = data_part
+
+            if candidate:
+                full_response = _repair_mojibake(candidate)
+                _log_text("API stream candidate", candidate)
+                _log_text("API stream repaired", full_response)
+
+    except Exception as e:
+        raise RuntimeError(f"Failed while reading streaming response: {e}")
+
+    # Final fallback
+    if not full_response:
+        try:
+            text_body = response.text
+            _log_text("API fallback body", text_body)
+
+            try:
+                j = json.loads(text_body)
+
+                if isinstance(j, dict):
+
+                    if "message" in j and isinstance(j["message"], dict):
+                        full_response = j["message"].get("content")
+
+                    if not full_response and "response" in j and isinstance(j["response"], dict):
+                        full_response = (
+                            j["response"].get("content")
+                            or j["response"].get("text")
+                        )
+
+                    full_response = (
+                        full_response
+                        or j.get("content")
+                        or j.get("result")
+                        or j.get("text")
+                    )
+
+            except Exception:
+                if text_body and text_body.strip():
+                    full_response = text_body.strip()
+
+        except Exception:
+            pass
+
+    if not full_response:
+        raise RuntimeError("Empty response from France Student API")
+
+    full_response = _repair_mojibake(full_response)
+    _log_text("API final response", full_response)
+
+    return full_response
+
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads/'
@@ -127,18 +257,22 @@ def extract_text_from_file(file_path):
     if ext == 'pdf':
         with pdfplumber.open(file_path) as pdf:
             text = ''.join([page.extract_text() for page in pdf.pages])
+        _log_text("Extracted PDF text", text or "")
         return text
     elif ext == 'docx':
         doc = docx.Document(file_path)
         text = ' '.join([para.text for para in doc.paragraphs])
+        _log_text("Extracted DOCX text", text or "")
         return text
     elif ext == 'txt':
-        with open(file_path, 'r') as file:
-            return file.read()
+        with open(file_path, 'r', encoding='utf-8') as file:
+            text = file.read()
+        _log_text("Extracted TXT text", text or "")
+        return text
     return None
 
 def Question_mcqs_generator(input_text, num_questions):
-    client, model_name = get_gemini_model()
+    _log_text("Generator input text", input_text)
     prompt = f"""
     You are an AI assistant helping the user generate multiple-choice questions (MCQs) based on the following text:
     '{input_text}'
@@ -163,34 +297,23 @@ def Question_mcqs_generator(input_text, num_questions):
     Correct Answer: [A/B/C/D]
     """
     try:
-        response = client.models.generate_content(model=model_name, contents=prompt).text.strip()
-    except Exception as e:
-        try:
-            from google.api_core.exceptions import NotFound
-        except Exception:
-            NotFound = ()
-
-        if NotFound and isinstance(e, NotFound):
-            global _gemini_model
-            try:
-                failed_name = model_name
-            except Exception:
-                failed_name = None
-
-            if failed_name:
-                _banned_model_names.update(_model_name_variants(str(failed_name)))
-
-            _gemini_model = None
-            client, model_name = get_gemini_model()
-            response = client.models.generate_content(model=model_name, contents=prompt).text.strip()
+        response = call_france_student_api(prompt)
+        if response:
+            response = _repair_mojibake(response)
+            _log_text("Generator raw response", response)
+            return response.strip()
         else:
-            raise
-    return response
+            raise RuntimeError("Empty response from France Student API")
+    except Exception as e:
+        raise RuntimeError(f"Failed to generate MCQs: {str(e)}")
 
 
 def parse_mcqs(mcqs_text: str) -> list[dict]:
     if not mcqs_text:
         return []
+
+    mcqs_text = _repair_mojibake(mcqs_text)
+    _log_text("Parse MCQs input", mcqs_text)
 
     blocks = [b.strip() for b in mcqs_text.split("## MCQ") if b.strip()]
     questions: list[dict] = []
@@ -211,10 +334,12 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
         # Cut question at first option marker if present.
         q_text = re.split(r"\n\s*A\)", q_text, maxsplit=1)[0].strip()
         q_text = q_text.replace("**", "").strip()
+        q_text = _repair_mojibake(q_text)
 
         options = []
         for m in option_re.finditer(block):
             opt_text = m.group("text").strip().replace("**", "")
+            opt_text = _repair_mojibake(opt_text)
             options.append({"key": m.group("key"), "text": opt_text})
 
         correct_key = None
@@ -233,24 +358,61 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
                         break
 
         if q_text and len(options) == 4:
+            _log_text("Parsed question", q_text)
+            for option in options:
+                _log_text(f"Parsed option {option['key']}", option["text"])
             questions.append({"question": q_text, "options": options, "correct": correct_key})
 
     return questions
 
 def save_mcqs_to_file(mcqs, filename):
     results_path = os.path.join(app.config['RESULTS_FOLDER'], filename)
-    with open(results_path, 'w') as f:
+    with open(results_path, 'w', encoding='utf-8') as f:
         f.write(mcqs)
     return results_path
 
 def create_pdf(mcqs, filename):
+    def _normalize_pdf_text(value: str) -> str:
+        # Normalize common Unicode variants to reduce rendering issues in PDFs.
+        text = unicodedata.normalize("NFC", value or "")
+        text = text.replace("\u00a0", " ")
+        return text
+
+    def _pdf_safe_fallback(value: str) -> str:
+        return (
+            _normalize_pdf_text(value)
+            .replace("’", "'")
+            .replace("“", '"')
+            .replace("”", '"')
+            .replace("–", "-")
+            .replace("—", "-")
+        )
+
     pdf = FPDF()
     pdf.add_page()
-    pdf.set_font("Arial", size=12)
+    font_path = os.path.join(os.path.dirname(__file__), "DejaVuSerif.ttf")
+
+    font_loaded = False
+    if os.path.exists(font_path):
+        try:
+            pdf.add_font("DejaVuSerif", "", font_path, uni=True)
+        except TypeError:
+            pdf.add_font("DejaVuSerif", "", font_path)
+        pdf.set_font("DejaVuSerif", size=12)
+        font_loaded = True
+        logging.info("PDF font loaded: DejaVuSerif from %s", font_path)
+    else:
+        logging.warning("PDF font missing at %s, falling back to core font", font_path)
+        pdf.set_font("Arial", size=12)
 
     for mcq in mcqs.split("## MCQ"):
         if mcq.strip():
-            pdf.multi_cell(0, 10, mcq.strip())
+            normalized_mcq = _normalize_pdf_text(mcq.strip())
+            normalized_mcq = _repair_mojibake(normalized_mcq)
+            if not font_loaded:
+                normalized_mcq = _pdf_safe_fallback(normalized_mcq)
+            _log_text("PDF block", normalized_mcq)
+            pdf.multi_cell(0, 10, normalized_mcq)
             pdf.ln(5)  # Add a line break
 
     pdf_path = os.path.join(app.config['RESULTS_FOLDER'], filename)

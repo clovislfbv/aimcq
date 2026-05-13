@@ -1,6 +1,6 @@
 Flask
 pdfplumber
 python-docx
-google-genai
+requests
 fpdf2
 gunicorn
