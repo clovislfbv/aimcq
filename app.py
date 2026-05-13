@@ -88,8 +88,14 @@ def call_france_student_api(prompt, username=None, password=None):
     
     try:
         # Make the request with streaming response
+        api_start = time.time()
+        logging.info("API request starting (endpoint=%s)", chat_endpoint)
         response = requests.post(chat_endpoint, json=payload, stream=True, timeout=120)
+        api_elapsed = time.time() - api_start
+        logging.info("API request completed in %.2f seconds", api_elapsed)
     except Exception as e:
+        api_elapsed = time.time() - api_start if 'api_start' in locals() else 0
+        logging.error("API request failed after %.2f seconds: %s", api_elapsed, str(e))
         raise RuntimeError(f"HTTP request to France Student API failed: {e}")
 
     # If wrapper returned an error status, try to include body for diagnostics
