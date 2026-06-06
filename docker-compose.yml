@@ -19,4 +19,7 @@ services:
       - FRANCE_STUDENT_API_URL=http://france-student-api:3000
     depends_on:
       - france-student-api
+    volumes:
+      - ./app.py:/app/app.py
+      - ./templates:/app/templates
     restart: unless-stopped

@@ -62,8 +62,8 @@ def _repair_mojibake(value: str) -> str:
 
     return text
 
-def call_france_student_api(prompt, username=None, password=None):
-    """Call the France Student AI API wrapper to generate content"""
+def call_france_student_api(prompt, chat_id=None, username=None, password=None):
+    """Call the France Student AI API wrapper to generate content or chat, returns (response_text, chat_id)"""
     api_url = get_france_student_api_url()
     chat_endpoint = f"{api_url}/api/chat"
 
@@ -77,8 +77,11 @@ def call_france_student_api(prompt, username=None, password=None):
     
     payload = {
         "message": prompt,
-        "newChat": True,
+        "newChat": chat_id is None,
     }
+    if chat_id:
+        payload["chatId"] = chat_id
+        payload["newChat"] = False
     
     # Only include credentials if provided
     if username:
@@ -87,10 +90,9 @@ def call_france_student_api(prompt, username=None, password=None):
         payload["password"] = password
     
     try:
-        # Make the request with streaming response
         api_start = time.time()
-        logging.info("API request starting (endpoint=%s)", chat_endpoint)
-        response = requests.post(chat_endpoint, json=payload, stream=True, timeout=120)
+        logging.info("API request starting (endpoint=%s, chat_id=%s)", chat_endpoint, chat_id)
+        response = requests.post(chat_endpoint, json=payload, stream=True, timeout=300)
         api_elapsed = time.time() - api_start
         logging.info("API request completed in %.2f seconds", api_elapsed)
     except Exception as e:
@@ -98,7 +100,6 @@ def call_france_student_api(prompt, username=None, password=None):
         logging.error("API request failed after %.2f seconds: %s", api_elapsed, str(e))
         raise RuntimeError(f"HTTP request to France Student API failed: {e}")
 
-    # If wrapper returned an error status, try to include body for diagnostics
     if response.status_code != 200:
         try:
             body = response.text
@@ -106,12 +107,8 @@ def call_france_student_api(prompt, username=None, password=None):
             body = '<unreadable body>'
         raise RuntimeError(f"France Student API returned HTTP {response.status_code}: {body}")
 
-    # Parse SSE-style stream. Be liberal: accept JSON under several keys,
-    # or raw 'data:' text.
     full_response = None
-    logging.info("France Student API response status=%s content_type=%s", response.status_code, response.headers.get("Content-Type"))
-
-    # Requests may guess a non-UTF-8 encoding for text/event-stream; force UTF-8.
+    ret_chat_id = chat_id
     response.encoding = "utf-8"
 
     try:
@@ -121,12 +118,9 @@ def call_france_student_api(prompt, username=None, password=None):
 
             line = raw_line.decode("utf-8", errors="replace").strip()
 
-            # Ignore SSE event headers like:
-            # event:completed
             if line.startswith("event:"):
                 continue
 
-            # Extract SSE data payload
             if line.startswith("data:"):
                 data_part = line[len("data:"):].strip()
             else:
@@ -135,7 +129,6 @@ def call_france_student_api(prompt, username=None, password=None):
             if not data_part or data_part == "[DONE]":
                 continue
 
-            # Parse JSON if possible
             parsed = None
             try:
                 parsed = json.loads(data_part)
@@ -145,25 +138,29 @@ def call_france_student_api(prompt, username=None, password=None):
             candidate = None
 
             if isinstance(parsed, dict):
+                # Extract chat_id if present
+                if "chat_id" in parsed:
+                    ret_chat_id = parsed["chat_id"]
+                elif "chatId" in parsed:
+                    ret_chat_id = parsed["chatId"]
 
-                # NEW FORMAT:
-                # {
-                #   "chat_id": "...",
-                #   "message": {
-                #       "content": "..."
-                #   }
-                # }
                 if "message" in parsed and isinstance(parsed["message"], dict):
                     candidate = parsed["message"].get("content")
+                    if "chat_id" in parsed["message"]:
+                        ret_chat_id = parsed["message"]["chat_id"]
+                    elif "chatId" in parsed["message"]:
+                        ret_chat_id = parsed["message"]["chatId"]
 
-                # Existing format
                 if not candidate and "response" in parsed and isinstance(parsed["response"], dict):
                     candidate = (
                         parsed["response"].get("content")
                         or parsed["response"].get("text")
                     )
+                    if "chat_id" in parsed["response"]:
+                        ret_chat_id = parsed["response"]["chat_id"]
+                    elif "chatId" in parsed["response"]:
+                        ret_chat_id = parsed["response"]["chatId"]
 
-                # Generic top-level fields
                 if not candidate:
                     candidate = (
                         parsed.get("content")
@@ -171,14 +168,11 @@ def call_france_student_api(prompt, username=None, password=None):
                         or parsed.get("text")
                     )
 
-                # OpenAI-style choices
                 if not candidate and "choices" in parsed and isinstance(parsed["choices"], list):
                     parts = []
-
                     for c in parsed["choices"]:
                         if not isinstance(c, dict):
                             continue
-
                         if "delta" in c and isinstance(c["delta"], dict):
                             parts.append(
                                 c["delta"].get("content", "")
@@ -189,13 +183,11 @@ def call_france_student_api(prompt, username=None, password=None):
                                 c.get("text", "")
                                 or c.get("content", "")
                             )
-
                     candidate = "".join(p for p in parts if p)
 
             elif isinstance(parsed, str):
                 candidate = parsed
 
-            # Plain-text fallback
             if not candidate and parsed is None:
                 candidate = data_part
 
@@ -215,17 +207,26 @@ def call_france_student_api(prompt, username=None, password=None):
 
             try:
                 j = json.loads(text_body)
-
                 if isinstance(j, dict):
+                    if "chat_id" in j:
+                        ret_chat_id = j["chat_id"]
+                    elif "chatId" in j:
+                        ret_chat_id = j["chatId"]
 
                     if "message" in j and isinstance(j["message"], dict):
                         full_response = j["message"].get("content")
+                        if "chat_id" in j["message"]:
+                            ret_chat_id = j["message"]["chat_id"]
+                        elif "chatId" in j["message"]:
+                            ret_chat_id = j["message"]["chatId"]
 
                     if not full_response and "response" in j and isinstance(j["response"], dict):
                         full_response = (
                             j["response"].get("content")
                             or j["response"].get("text")
                         )
+                        if "chat_id" in j["response"]:
+                            ret_chat_id = j["response"]["chat_id"]
 
                     full_response = (
                         full_response
@@ -233,11 +234,9 @@ def call_france_student_api(prompt, username=None, password=None):
                         or j.get("result")
                         or j.get("text")
                     )
-
             except Exception:
                 if text_body and text_body.strip():
                     full_response = text_body.strip()
-
         except Exception:
             pass
 
@@ -247,7 +246,7 @@ def call_france_student_api(prompt, username=None, password=None):
     full_response = _repair_mojibake(full_response)
     _log_text("API final response", full_response)
 
-    return full_response
+    return full_response, ret_chat_id
 
 
 app = Flask(__name__)
@@ -303,11 +302,11 @@ def Question_mcqs_generator(input_text, num_questions):
     Correct Answer: [A/B/C/D]
     """
     try:
-        response = call_france_student_api(prompt)
+        response, chat_id = call_france_student_api(prompt)
         if response:
             response = _repair_mojibake(response)
             _log_text("Generator raw response", response)
-            return response.strip()
+            return response.strip(), chat_id
         else:
             raise RuntimeError("Empty response from France Student API")
     except Exception as e:
@@ -446,7 +445,7 @@ def generate_mcqs():
 
         if text:
             num_questions = int(request.form['num_questions'])
-            mcqs = Question_mcqs_generator(text, num_questions)
+            mcqs, chat_id = Question_mcqs_generator(text, num_questions)
             questions = parse_mcqs(mcqs)
 
             # Save the generated MCQs to a file
@@ -462,8 +461,61 @@ def generate_mcqs():
                 questions=questions,
                 txt_filename=txt_filename,
                 pdf_filename=pdf_filename,
+                filename=filename,
+                chat_id=chat_id,
             )
     return "Invalid file format"
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    data = request.get_json()
+    if not data:
+        return {"error": "Invalid request payload"}, 400
+    
+    user_message = data.get("message")
+    filename = data.get("filename")
+    chat_id = data.get("chat_id")
+    
+    if not user_message:
+        return {"error": "Message is required"}, 400
+        
+    if not filename:
+        return {"error": "Filename is required to reference the document context"}, 400
+        
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    if not os.path.exists(file_path):
+        return {"error": "Uploaded document context not found"}, 404
+        
+    try:
+        # If it's a new chat, extract text and prefix the prompt
+        if not chat_id:
+            text = extract_text_from_file(file_path)
+            if not text:
+                return {"error": "Could not extract text from the document"}, 400
+            
+            # Formulate initial prompt with document context
+            prompt = (
+                "Vous êtes un assistant IA pédagogique et d'apprentissage expert. "
+                "Votre objectif est d'aider l'utilisateur à comprendre, résumer ou approfondir le document fourni. "
+                "Répondez avec précision et clarté en vous basant sur le document ci-dessous.\n\n"
+                "=== DÉBUT DU DOCUMENT ===\n"
+                f"{text}\n"
+                "=== FIN DU DOCUMENT ===\n\n"
+                f"Question de l'utilisateur : {user_message}"
+            )
+        else:
+            # For continuing chats, just pass the user's message directly as the API manages history
+            prompt = user_message
+            
+        response_text, new_chat_id = call_france_student_api(prompt, chat_id=chat_id)
+        
+        return {
+            "response": response_text,
+            "chat_id": new_chat_id
+        }
+    except Exception as e:
+        logging.error("Error in chat route: %s", str(e))
+        return {"error": f"Failed to get AI response: {str(e)}"}, 500
 
 @app.route('/download/<filename>')
 def download_file(filename):
