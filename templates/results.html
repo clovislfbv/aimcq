@@ -6,6 +6,8 @@
     <title>QCM & Assistant IA - Résultats</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <style>
         :root {
             --primary: #6366f1;
@@ -349,10 +351,7 @@
         .chat-panel {
             display: flex;
             flex-direction: column;
-            height: calc(100vh - 170px);
-            min-height: 550px;
-            position: sticky;
-            top: 30px;
+            min-height: 400px;
         }
 
         .chat-header {
@@ -387,29 +386,11 @@
         }
 
         .chat-messages {
-            flex: 1;
-            overflow-y: auto;
-            padding-right: 5px;
             display: flex;
             flex-direction: column;
             gap: 15px;
             margin-bottom: 15px;
-            scroll-behavior: smooth;
-        }
-
-        /* Scrollbar customizing */
-        .chat-messages::-webkit-scrollbar {
-            width: 6px;
-        }
-        .chat-messages::-webkit-scrollbar-track {
-            background: transparent;
-        }
-        .chat-messages::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-        }
-        .chat-messages::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+            flex-shrink: 0;
         }
 
         .chat-bubble {
@@ -515,6 +496,27 @@
         }
         .chat-bubble.user th {
             background: rgba(255, 255, 255, 0.15);
+        }
+        .chat-bubble .katex {
+            font-size: 1.05em;
+        }
+        .chat-bubble .katex-display {
+            margin: 10px 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        .chat-bubble.user .katex {
+            color: white;
+        }
+        .chat-bubble.user .katex .mord,
+        .chat-bubble.user .katex .mop,
+        .chat-bubble.user .katex .mbin,
+        .chat-bubble.user .katex .mrel,
+        .chat-bubble.user .katex .mopen,
+        .chat-bubble.user .katex .mclose,
+        .chat-bubble.user .katex .mpunct,
+        .chat-bubble.user .katex .minner {
+            color: white;
         }
 
         .chat-bubble.assistant {
@@ -697,9 +699,7 @@
             }
 
             .chat-panel {
-                height: calc(100vh - 180px);
-                min-height: 450px;
-                position: static;
+                min-height: 350px;
             }
         }
 
@@ -1039,8 +1039,49 @@
         });
 
         function scrollToBottom() {
-            const msgs = document.getElementById('chatMessages');
-            msgs.scrollTop = msgs.scrollHeight;
+            const chatPane = document.getElementById('chatPane');
+            const typing = document.getElementById('typingIndicator');
+            const anchor = typing.style.display !== 'none'
+                ? typing
+                : chatPane.querySelector('#chatForm');
+            if (anchor) {
+                anchor.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            }
+        }
+
+        function renderChatContent(text) {
+            const mathBlocks = [];
+            const stashMath = (latex, displayMode) => {
+                const id = `XMATHX${mathBlocks.length}XMATHX`;
+                mathBlocks.push({ id, latex, displayMode });
+                return id;
+            };
+
+            let protected = text;
+            protected = protected.replace(/\$\$([\s\S]*?)\$\$/g, (_, latex) => stashMath(latex.trim(), true));
+            protected = protected.replace(/\\\[([\s\S]*?)\\\]/g, (_, latex) => stashMath(latex.trim(), true));
+            protected = protected.replace(/\\\(([\s\S]*?)\\\)/g, (_, latex) => stashMath(latex.trim(), false));
+            protected = protected.replace(/(?<!\$)\$([^\$\n]+?)\$(?!\$)/g, (_, latex) => stashMath(latex.trim(), false));
+
+            let html = typeof marked !== 'undefined'
+                ? marked.parse(protected)
+                : protected.replace(/\n/g, '<br>');
+
+            for (const { id, latex, displayMode } of mathBlocks) {
+                let rendered;
+                try {
+                    rendered = katex.renderToString(latex, {
+                        displayMode,
+                        throwOnError: false,
+                        output: 'html',
+                    });
+                } catch (_) {
+                    rendered = displayMode ? `$$${latex}$$` : `$${latex}$`;
+                }
+                html = html.split(id).join(rendered);
+            }
+
+            return html;
         }
 
         function appendMessage(sender, text, isError = false) {
@@ -1050,12 +1091,9 @@
             bubble.className = `chat-bubble ${sender}`;
             if (isError) bubble.className += ' error';
             
-            // Parse markdown for messages (if marked is loaded and it's not an error)
-            if (typeof marked !== 'undefined' && !isError) {
-                // Ensure marked.parse converts markdown safely
-                bubble.innerHTML = marked.parse(text);
+            if (!isError) {
+                bubble.innerHTML = renderChatContent(text);
             } else {
-                // Fallback to simple newline replacement
                 bubble.innerHTML = text.replace(/\n/g, '<br>');
             }
             

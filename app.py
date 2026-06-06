@@ -497,7 +497,11 @@ def chat():
             prompt = (
                 "Vous êtes un assistant IA pédagogique et d'apprentissage expert. "
                 "Votre objectif est d'aider l'utilisateur à comprendre, résumer ou approfondir le document fourni. "
-                "Répondez avec précision et clarté en vous basant sur le document ci-dessous.\n\n"
+                "Répondez avec précision et clarté en vous basant sur le document ci-dessous. "
+                "Pour les formules mathématiques, utilisez la notation LaTeX : "
+                "formules en ligne entre signes dollar simples (ex. $E = mc^2$), "
+                "formules en bloc entre doubles dollars sur des lignes séparées (ex. $$\\int_0^1 x^2\\,dx$$). "
+                "Utilisez du Markdown pour structurer vos réponses (listes, titres, gras, etc.).\n\n"
                 "=== DÉBUT DU DOCUMENT ===\n"
                 f"{text}\n"
                 "=== FIN DU DOCUMENT ===\n\n"
