@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MCQ Generator</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+    <script id="initialAgentsState" type="application/json">{{ agents_state | tojson }}</script>
     <style>
         body {
             font-family: 'Poppins', sans-serif;
@@ -46,7 +47,8 @@
         }
 
         input[type="file"],
-        input[type="number"] {
+        input[type="number"],
+        select {
             width: 100%;
             padding: 12px 15px;
             margin-top: 8px;
@@ -57,9 +59,17 @@
         }
 
         input[type="file"]:focus,
-        input[type="number"]:focus {
+        input[type="number"]:focus,
+        select:focus {
             outline: none;
             border-color: #3498db;
+        }
+
+        .model-status {
+            display: block;
+            margin-top: 6px;
+            color: #7f8c8d;
+            font-size: 13px;
         }
 
         button {
@@ -122,6 +132,16 @@
         <h1>Generate MCQs from Your Text</h1>
         <form action="/generate" method="POST" enctype="multipart/form-data">
             <div class="form-group">
+                <label for="llmId">Modèle IA avec lequel interagir :</label>
+                <select id="llmId" name="llmId" required>
+                    {% for agent in agents_state.agents %}
+                    <option value="{{ agent.id }}" {% if agent.id == '101' %}selected{% endif %}>{{ agent.name }}</option>
+                    {% endfor %}
+                </select>
+                <input type="hidden" id="llm_name" name="llm_name" value="{{ agents_state.agents[0].name if agents_state.agents else 'gpt-5.5' }}">
+                <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
+            </div>
+            <div class="form-group">
                 <label for="file">Upload your document (PDF, TXT, DOCX):</label>
                 <input type="file" name="file" required>
             </div>
@@ -132,5 +152,76 @@
             <button type="submit">Generate MCQs</button>
         </form>
     </div>
+
+    <script>
+        window.initialAgentsState = JSON.parse(document.getElementById('initialAgentsState').textContent);
+
+        function updateSelectedModelName() {
+            const select = document.getElementById('llmId');
+            const llmNameInput = document.getElementById('llm_name');
+
+            if (select.options.length > 0) {
+                llmNameInput.value = select.options[select.selectedIndex].text;
+            }
+        }
+
+        function renderAgents(agents) {
+            const select = document.getElementById('llmId');
+            const previousValue = select.value;
+
+            select.innerHTML = '';
+
+            agents.forEach((agent) => {
+                const option = document.createElement('option');
+                option.value = agent.id;
+                option.textContent = agent.name;
+                select.appendChild(option);
+            });
+
+            const options = [...select.options];
+            if (options.some((option) => option.value === previousValue)) {
+                select.value = previousValue;
+            } else if (options.some((option) => option.value === '101')) {
+                select.value = '101';
+            }
+
+            updateSelectedModelName();
+        }
+
+        async function refreshAgentsInBackground() {
+            const status = document.getElementById('modelStatus');
+            const currentSignature = window.initialAgentsState.signature;
+
+            try {
+                const response = await fetch('/getagents?refresh=1');
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Erreur lors de la récupération des agents');
+                }
+
+                if (data.signature && data.signature !== currentSignature) {
+                    renderAgents(data.agents || []);
+                    window.initialAgentsState = data;
+                    status.textContent = 'Nouveaux modèles détectés : liste mise à jour.';
+                    return;
+                }
+
+                status.textContent = 'Liste des modèles à jour.';
+            } catch (error) {
+                console.error(error);
+                status.textContent = 'Impossible de vérifier les nouveaux modèles pour le moment.';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateSelectedModelName();
+            refreshAgentsInBackground();
+        });
+
+        document.getElementById('llmId').addEventListener('change', function () {
+            updateSelectedModelName();
+        });
+    </script>
 </body>
 </html>

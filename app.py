@@ -1,6 +1,6 @@
 import os
 import re
-from flask import Flask, render_template, request, send_file
+from flask import Flask, render_template, request, send_file, jsonify
 import pdfplumber
 import docx
 import csv
@@ -11,6 +11,7 @@ import json
 import time  
 import unicodedata
 import logging
+import threading
 
 def get_france_student_api_url():
     """Get the France Student AI API URL from environment"""
@@ -21,6 +22,73 @@ def get_france_student_credentials():
     username = os.environ.get("FRANCE_STUDENT_USER")
     password = os.environ.get("FRANCE_STUDENT_PASS")
     return username, password
+
+
+def _extract_agent_name(agent):
+    """Extract a displayable agent/model name from a France Student agent payload."""
+    if not isinstance(agent, dict):
+        return None
+
+    return (
+        agent.get("name")
+        or agent.get("nom")
+        or agent.get("label")
+        or agent.get("title")
+        or agent.get("displayName")
+        or agent.get("modelName")
+    )
+
+
+def _extract_agent_id(agent):
+    """Extract an agent/model identifier from a France Student agent payload."""
+    if not isinstance(agent, dict):
+        return None
+
+    return (
+        agent.get("id")
+        or agent.get("llmId")
+        or agent.get("agentId")
+        or agent.get("modelId")
+        or agent.get("uuid")
+    )
+
+
+def _normalize_agents_payload(payload):
+    """Normalize France Student agents response into [{id, name}, ...]."""
+    agents = payload
+
+    if isinstance(payload, dict):
+        for key in ("agents", "data", "results", "items", "models", "llms"):
+            if isinstance(payload.get(key), list):
+                agents = payload[key]
+                break
+
+    if not isinstance(agents, list):
+        return []
+
+    normalized_agents = []
+    for agent in agents:
+        name = _extract_agent_name(agent)
+        agent_id = _extract_agent_id(agent)
+
+        if name and agent_id is not None:
+            normalized_agents.append({"id": str(agent_id), "name": str(name)})
+
+    return normalized_agents
+
+
+DEFAULT_LLM_ID = "101"
+DEFAULT_MODEL_NAME = "gpt-5.5"
+DEFAULT_AGENTS = [{"id": DEFAULT_LLM_ID, "name": DEFAULT_MODEL_NAME}]
+
+
+agents_cache_lock = threading.Lock()
+agents_cache = {
+    "agents": DEFAULT_AGENTS.copy(),
+    "last_updated": None,
+    "is_refreshing": False,
+    "error": None,
+}
 
 
 logging.basicConfig(
@@ -45,6 +113,96 @@ def _log_text(stage: str, value: str):
     logging.info("%s | %s", stage, _unicode_snapshot(value))
 
 
+def _agents_signature(agents):
+    """Stable signature used to detect model list changes client/server side."""
+    return json.dumps(agents or [], sort_keys=True, ensure_ascii=False)
+
+
+def fetch_agents_from_api():
+    """Fetch and normalize agents from the France Student API wrapper."""
+    api_url = get_france_student_api_url()
+    response = requests.get(f"{api_url}/api/agents", timeout=60)
+    response.raise_for_status()
+    return _normalize_agents_payload(response.json())
+
+
+def refresh_agents_cache():
+    """Refresh the server-side model cache. Safe to call in a background thread."""
+    with agents_cache_lock:
+        if agents_cache["is_refreshing"]:
+            return agents_cache["agents"]
+        agents_cache["is_refreshing"] = True
+
+    try:
+        agents = fetch_agents_from_api()
+        if not agents:
+            raise RuntimeError("Aucun modèle retourné par France Student")
+
+        with agents_cache_lock:
+            changed = _agents_signature(agents_cache["agents"]) != _agents_signature(agents)
+            agents_cache.update({
+                "agents": agents,
+                "last_updated": time.time(),
+                "is_refreshing": False,
+                "error": None,
+            })
+        logging.info("Cache des modèles %s (%d modèles)", "mis à jour" if changed else "inchangé", len(agents))
+        return agents
+    except Exception as e:
+        logging.error("Erreur lors du rafraîchissement du cache des modèles: %s", str(e))
+        with agents_cache_lock:
+            agents_cache.update({
+                "is_refreshing": False,
+                "error": str(e),
+            })
+            return agents_cache["agents"]
+
+
+def refresh_agents_cache_async():
+    """Start a non-blocking cache refresh if one is not already running."""
+    with agents_cache_lock:
+        if agents_cache["is_refreshing"]:
+            return
+        agents_cache["is_refreshing"] = True
+
+    def _refresh():
+        try:
+            agents = fetch_agents_from_api()
+            if not agents:
+                raise RuntimeError("Aucun modèle retourné par France Student")
+
+            with agents_cache_lock:
+                changed = _agents_signature(agents_cache["agents"]) != _agents_signature(agents)
+                agents_cache.update({
+                    "agents": agents,
+                    "last_updated": time.time(),
+                    "is_refreshing": False,
+                    "error": None,
+                })
+            logging.info("Cache des modèles %s en arrière-plan (%d modèles)", "mis à jour" if changed else "inchangé", len(agents))
+        except Exception as e:
+            logging.error("Erreur lors du préchargement des modèles: %s", str(e))
+            with agents_cache_lock:
+                agents_cache.update({
+                    "is_refreshing": False,
+                    "error": str(e),
+                })
+
+    threading.Thread(target=_refresh, daemon=True).start()
+
+
+def get_cached_agents_state():
+    with agents_cache_lock:
+        agents = agents_cache["agents"] or DEFAULT_AGENTS.copy()
+        return {
+            "agents": [agent.copy() for agent in agents],
+            "last_updated": agents_cache["last_updated"],
+            "is_refreshing": agents_cache["is_refreshing"],
+            "error": agents_cache["error"],
+            "signature": _agents_signature(agents),
+        }
+
+
 def _repair_mojibake(value: str) -> str:
     text = value or ""
     if not text:
@@ -62,7 +220,7 @@ def _repair_mojibake(value: str) -> str:
 
     return text
 
-def call_france_student_api(prompt, chat_id=None, username=None, password=None):
+def call_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None):
     """Call the France Student AI API wrapper to generate content or chat, returns (response_text, chat_id)"""
     api_url = get_france_student_api_url()
     chat_endpoint = f"{api_url}/api/chat"
@@ -78,6 +236,7 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None):
     payload = {
         "message": prompt,
         "newChat": chat_id is None,
+        "llmId": llm_id or DEFAULT_LLM_ID,
     }
     if chat_id:
         payload["chatId"] = chat_id
@@ -91,7 +250,7 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None):
     
     try:
         api_start = time.time()
-        logging.info("API request starting (endpoint=%s, chat_id=%s)", chat_endpoint, chat_id)
+        logging.info("API request starting (endpoint=%s, chat_id=%s, llmId=%s)", chat_endpoint, chat_id, payload.get("llmId"))
         response = requests.post(chat_endpoint, json=payload, stream=True, timeout=300)
         api_elapsed = time.time() - api_start
         logging.info("API request completed in %.2f seconds", api_elapsed)
@@ -254,6 +413,10 @@ app.config['UPLOAD_FOLDER'] = 'uploads/'
 app.config['RESULTS_FOLDER'] = 'results/'
 app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'txt', 'docx'}
 
+# Warm the model cache as soon as each Flask/Gunicorn worker starts. The page can
+# then render immediately with the latest known list instead of waiting on IA auth.
+refresh_agents_cache_async()
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
 
@@ -276,7 +439,7 @@ def extract_text_from_file(file_path):
         return text
     return None
 
-def Question_mcqs_generator(input_text, num_questions):
+def Question_mcqs_generator(input_text, num_questions, llm_id=None):
     _log_text("Generator input text", input_text)
     prompt = f"""
     You are an AI assistant helping the user generate multiple-choice questions (MCQs) based on the following text:
@@ -302,7 +465,7 @@ def Question_mcqs_generator(input_text, num_questions):
     Correct Answer: [A/B/C/D]
     """
     try:
-        response, chat_id = call_france_student_api(prompt)
+        response, chat_id = call_france_student_api(prompt, llm_id=llm_id)
         if response:
             response = _repair_mojibake(response)
             _log_text("Generator raw response", response)
@@ -426,7 +589,25 @@ def create_pdf(mcqs, filename):
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    agents_state = get_cached_agents_state()
+    return render_template('index.html', agents_state=agents_state)
+
+
+@app.route('/getagents', methods=['GET'])
+def getagents():
+    """Retourne le cache des modèles et peut le rafraîchir à la demande."""
+    should_refresh = request.args.get("refresh") in {"1", "true", "yes"}
+
+    if should_refresh:
+        refresh_agents_cache()
+    else:
+        state = get_cached_agents_state()
+        if state["last_updated"] is None and not state["is_refreshing"]:
+            refresh_agents_cache_async()
+
+    state = get_cached_agents_state()
+    status_code = 200 if state["agents"] else 500
+    return jsonify(state), status_code
 
 @app.route('/generate', methods=['POST'])
 def generate_mcqs():
@@ -445,7 +626,9 @@ def generate_mcqs():
 
         if text:
             num_questions = int(request.form['num_questions'])
-            mcqs, chat_id = Question_mcqs_generator(text, num_questions)
+            llm_id = request.form.get('llmId') or request.form.get('llm_id') or DEFAULT_LLM_ID
+            llm_name = request.form.get('llm_name') or DEFAULT_MODEL_NAME
+            mcqs, chat_id = Question_mcqs_generator(text, num_questions, llm_id=llm_id)
             questions = parse_mcqs(mcqs)
 
             # Save the generated MCQs to a file
@@ -463,6 +646,8 @@ def generate_mcqs():
                 pdf_filename=pdf_filename,
                 filename=filename,
                 chat_id=chat_id,
+                llm_id=llm_id,
+                llm_name=llm_name,
             )
     return "Invalid file format"
 
@@ -475,6 +660,7 @@ def chat():
     user_message = data.get("message")
     filename = data.get("filename")
     chat_id = data.get("chat_id")
+    llm_id = data.get("llmId") or data.get("llm_id") or DEFAULT_LLM_ID
     
     if not user_message:
         return {"error": "Message is required"}, 400
@@ -511,7 +697,7 @@ def chat():
             # For continuing chats, just pass the user's message directly as the API manages history
             prompt = user_message
             
-        response_text, new_chat_id = call_france_student_api(prompt, chat_id=chat_id)
+        response_text, new_chat_id = call_france_student_api(prompt, chat_id=chat_id, llm_id=llm_id)
         
         return {
             "response": response_text,
