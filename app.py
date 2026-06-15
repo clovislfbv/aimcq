@@ -13,6 +13,11 @@ import unicodedata
 import logging
 import threading
 
+
+def ensure_app_directories():
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    os.makedirs(app.config['RESULTS_FOLDER'], exist_ok=True)
+
 def get_france_student_api_url():
     """Get the France Student AI API URL from environment"""
     return os.environ.get("FRANCE_STUDENT_API_URL", "http://localhost:3000")
@@ -420,11 +425,68 @@ refresh_agents_cache_async()
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
 
+def unique_upload_path(filename):
+    """Return a non-colliding upload path while keeping a readable filename."""
+    base, ext = os.path.splitext(filename)
+    candidate = filename
+    counter = 1
+
+    while os.path.exists(os.path.join(app.config['UPLOAD_FOLDER'], candidate)):
+        candidate = f"{base}_{counter}{ext}"
+        counter += 1
+
+    return candidate, os.path.join(app.config['UPLOAD_FOLDER'], candidate)
+
+def combine_uploaded_file_texts(uploaded_files):
+    """Save uploaded files and return combined extracted text plus saved filenames."""
+    combined_sections = []
+    saved_filenames = []
+
+    for uploaded_file in uploaded_files:
+        if not uploaded_file or not uploaded_file.filename:
+            continue
+
+        if not allowed_file(uploaded_file.filename):
+            raise ValueError(f"Format de fichier non autorisé : {uploaded_file.filename}")
+
+        safe_name = secure_filename(uploaded_file.filename)
+        filename, file_path = unique_upload_path(safe_name)
+        uploaded_file.save(file_path)
+        saved_filenames.append(filename)
+
+        text = extract_text_from_file(file_path)
+        if text:
+            combined_sections.append(
+                f"=== DÉBUT DU DOCUMENT : {filename} ===\n{text}\n=== FIN DU DOCUMENT : {filename} ==="
+            )
+        else:
+            logging.warning("No text extracted from uploaded file: %s", filename)
+
+    return "\n\n".join(combined_sections), saved_filenames
+
+def extract_text_from_saved_files(filenames):
+    """Extract and combine text from files already stored in the upload folder."""
+    combined_sections = []
+
+    for filename in filenames:
+        safe_name = secure_filename(filename)
+        file_path = os.path.join(app.config['UPLOAD_FOLDER'], safe_name)
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Uploaded document context not found: {safe_name}")
+
+        text = extract_text_from_file(file_path)
+        if text:
+            combined_sections.append(
+                f"=== DÉBUT DU DOCUMENT : {safe_name} ===\n{text}\n=== FIN DU DOCUMENT : {safe_name} ==="
+            )
+
+    return "\n\n".join(combined_sections)
+
 def extract_text_from_file(file_path):
     ext = file_path.rsplit('.', 1)[1].lower()
     if ext == 'pdf':
         with pdfplumber.open(file_path) as pdf:
-            text = ''.join([page.extract_text() for page in pdf.pages])
+            text = '\n'.join([page.extract_text() or "" for page in pdf.pages])
         _log_text("Extracted PDF text", text or "")
         return text
     elif ext == 'docx':
@@ -614,42 +676,52 @@ def generate_mcqs():
     if 'file' not in request.files:
         return "No file part"
 
-    file = request.files['file']
+    files = request.files.getlist('file')
+    if not files or all(not file.filename for file in files):
+        return "No selected file"
 
-    if file and allowed_file(file.filename):
-        filename = secure_filename(file.filename)
-        file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(file_path)
+    try:
+        text, filenames = combine_uploaded_file_texts(files)
+    except ValueError as e:
+        return str(e), 400
 
-        # Extract text from the uploaded file
-        text = extract_text_from_file(file_path)
+    if not filenames:
+        return "No selected file"
 
-        if text:
-            num_questions = int(request.form['num_questions'])
-            llm_id = request.form.get('llmId') or request.form.get('llm_id') or DEFAULT_LLM_ID
-            llm_name = request.form.get('llm_name') or DEFAULT_MODEL_NAME
-            mcqs, chat_id = Question_mcqs_generator(text, num_questions, llm_id=llm_id)
-            questions = parse_mcqs(mcqs)
+    if not text:
+        return "Could not extract text from the selected file(s)", 400
 
-            # Save the generated MCQs to a file
-            txt_filename = f"generated_mcqs_{filename.rsplit('.', 1)[0]}.txt"
-            pdf_filename = f"generated_mcqs_{filename.rsplit('.', 1)[0]}.pdf"
-            save_mcqs_to_file(mcqs, txt_filename)
-            create_pdf(mcqs, pdf_filename)
+    num_questions = int(request.form['num_questions'])
+    llm_id = request.form.get('llmId') or request.form.get('llm_id') or DEFAULT_LLM_ID
+    llm_name = request.form.get('llm_name') or DEFAULT_MODEL_NAME
+    mcqs, chat_id = Question_mcqs_generator(text, num_questions, llm_id=llm_id)
+    questions = parse_mcqs(mcqs)
 
-            # Display and allow downloading
-            return render_template(
-                'results.html',
-                mcqs=mcqs,
-                questions=questions,
-                txt_filename=txt_filename,
-                pdf_filename=pdf_filename,
-                filename=filename,
-                chat_id=chat_id,
-                llm_id=llm_id,
-                llm_name=llm_name,
-            )
-    return "Invalid file format"
+    # Save the generated MCQs to a file. Use a combined name when several files are provided.
+    if len(filenames) == 1:
+        result_base = filenames[0].rsplit('.', 1)[0]
+    else:
+        first_base = filenames[0].rsplit('.', 1)[0]
+        result_base = f"{first_base}_and_{len(filenames) - 1}_more"
+
+    txt_filename = f"generated_mcqs_{result_base}.txt"
+    pdf_filename = f"generated_mcqs_{result_base}.pdf"
+    save_mcqs_to_file(mcqs, txt_filename)
+    create_pdf(mcqs, pdf_filename)
+
+    # Display and allow downloading
+    return render_template(
+        'results.html',
+        mcqs=mcqs,
+        questions=questions,
+        txt_filename=txt_filename,
+        pdf_filename=pdf_filename,
+        filename=", ".join(filenames),
+        filenames=filenames,
+        chat_id=chat_id,
+        llm_id=llm_id,
+        llm_name=llm_name,
+    )
 
 @app.route('/chat', methods=['POST'])
 def chat():
@@ -659,38 +731,33 @@ def chat():
     
     user_message = data.get("message")
     filename = data.get("filename")
+    filenames = data.get("filenames") or ([filename] if filename else [])
     chat_id = data.get("chat_id")
     llm_id = data.get("llmId") or data.get("llm_id") or DEFAULT_LLM_ID
     
     if not user_message:
         return {"error": "Message is required"}, 400
         
-    if not filename:
-        return {"error": "Filename is required to reference the document context"}, 400
-        
-    file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-    if not os.path.exists(file_path):
-        return {"error": "Uploaded document context not found"}, 404
+    if not filenames:
+        return {"error": "At least one filename is required to reference the document context"}, 400
         
     try:
         # If it's a new chat, extract text and prefix the prompt
         if not chat_id:
-            text = extract_text_from_file(file_path)
+            text = extract_text_from_saved_files(filenames)
             if not text:
-                return {"error": "Could not extract text from the document"}, 400
+                return {"error": "Could not extract text from the document(s)"}, 400
             
             # Formulate initial prompt with document context
             prompt = (
                 "Vous êtes un assistant IA pédagogique et d'apprentissage expert. "
-                "Votre objectif est d'aider l'utilisateur à comprendre, résumer ou approfondir le document fourni. "
-                "Répondez avec précision et clarté en vous basant sur le document ci-dessous. "
+                "Votre objectif est d'aider l'utilisateur à comprendre, résumer ou approfondir les documents fournis. "
+                "Répondez avec précision et clarté en vous basant sur les documents ci-dessous. "
                 "Pour les formules mathématiques, utilisez la notation LaTeX : "
                 "formules en ligne entre signes dollar simples (ex. $E = mc^2$), "
                 "formules en bloc entre doubles dollars sur des lignes séparées (ex. $$\\int_0^1 x^2\\,dx$$). "
                 "Utilisez du Markdown pour structurer vos réponses (listes, titres, gras, etc.).\n\n"
-                "=== DÉBUT DU DOCUMENT ===\n"
                 f"{text}\n"
-                "=== FIN DU DOCUMENT ===\n\n"
                 f"Question de l'utilisateur : {user_message}"
             )
         else:
@@ -713,8 +780,5 @@ def download_file(filename):
     return send_file(file_path, as_attachment=True)
 
 if __name__ == "__main__":
-    if not os.path.exists(app.config['UPLOAD_FOLDER']):
-        os.makedirs(app.config['UPLOAD_FOLDER'])
-    if not os.path.exists(app.config['RESULTS_FOLDER']):
-        os.makedirs(app.config['RESULTS_FOLDER'])
+    ensure_app_directories()
     app.run(debug=True)
