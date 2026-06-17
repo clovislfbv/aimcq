@@ -19,6 +19,7 @@ ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
 
 # Serve Flask app via Gunicorn (production-style)
-# timeout=300: France Student auth can be slow
-# workers=2: single worker can block on API calls
-CMD ["gunicorn", "-b", "0.0.0.0:8000", "-w", "2", "--timeout", "300", "app:app"]
+# timeout=300: France Student auth/generation can be slow
+# workers+threads: generation is mostly I/O-bound (external IA API), so threads
+# keep the site responsive while another request is waiting for the IA response.
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "-w", "2", "--threads", "4", "--timeout", "300", "app:app"]
