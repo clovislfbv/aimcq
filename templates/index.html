@@ -1,40 +1,182 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MCQ Generator</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Générateur de QCM IA</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script id="initialAgentsState" type="application/json">{{ agents_state | tojson }}</script>
     <style>
+        :root {
+            --bg: #0f172a;
+            --card: rgba(255, 255, 255, 0.92);
+            --text: #0f172a;
+            --muted: #64748b;
+            --line: #e2e8f0;
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --accent: #06b6d4;
+            --success: #10b981;
+            --shadow: 0 30px 80px rgba(15, 23, 42, 0.28);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: 'Poppins', sans-serif;
-            background-color: #e9f0f5;
+            min-height: 100vh;
             margin: 0;
-            padding: 0;
-            display: flex;
-            justify-content: center;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(circle at 10% 10%, rgba(6, 182, 212, 0.30), transparent 28%),
+                radial-gradient(circle at 85% 15%, rgba(79, 70, 229, 0.42), transparent 30%),
+                linear-gradient(135deg, #020617 0%, #111827 48%, #1e1b4b 100%);
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+            background-size: 42px 42px;
+            mask-image: linear-gradient(to bottom, black, transparent 75%);
+        }
+
+        .page {
+            position: relative;
+            width: min(1180px, calc(100% - 40px));
+            min-height: 100vh;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1.05fr 0.95fr;
+            gap: 44px;
             align-items: center;
-            height: 100vh;
+            padding: 56px 0;
         }
 
-        .container {
-            width: 40%;
-            background: #ffffff;
-            padding: 30px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            border-radius: 15px;
-            transition: all 0.3s ease;
+        .hero {
+            color: white;
         }
 
-        .container:hover {
-            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.10);
+            backdrop-filter: blur(12px);
+            color: #dbeafe;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .badge-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.16);
         }
 
         h1 {
-            text-align: center;
-            color: #2c3e50;
-            font-weight: 600;
+            margin: 24px 0 18px;
+            font-size: clamp(42px, 6vw, 76px);
+            line-height: 0.95;
+            letter-spacing: -0.06em;
+        }
+
+        .gradient-text {
+            background: linear-gradient(90deg, #67e8f9, #c4b5fd, #f9a8d4);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .hero p {
+            max-width: 640px;
+            margin: 0;
+            color: #cbd5e1;
+            font-size: 18px;
+            line-height: 1.75;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-top: 34px;
+        }
+
+        .feature {
+            padding: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+        }
+
+        .feature strong {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 15px;
+        }
+
+        .feature span {
+            color: #cbd5e1;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+
+        .panel {
+            position: relative;
+        }
+
+        .panel::before {
+            content: '';
+            position: absolute;
+            inset: -2px;
+            border-radius: 34px;
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.75), rgba(79, 70, 229, 0.7), rgba(244, 114, 182, 0.55));
+            filter: blur(12px);
+            opacity: 0.42;
+            z-index: -1;
+        }
+
+        .container {
+            width: 100%;
+            padding: 34px;
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 32px;
+            background: var(--card);
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(18px);
+        }
+
+        .form-header {
+            margin-bottom: 26px;
+        }
+
+        .form-header h2 {
+            margin: 0 0 8px;
+            color: #111827;
+            font-size: 28px;
+            letter-spacing: -0.03em;
+        }
+
+        .form-header p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.55;
         }
 
         .form-group {
@@ -42,116 +184,223 @@
         }
 
         label {
-            font-weight: 500;
-            color: #34495e;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            color: #334155;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .label-icon {
+            display: inline-grid;
+            place-items: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 9px;
+            background: #eef2ff;
+            color: var(--primary);
         }
 
         input[type="file"],
         input[type="number"],
         select {
             width: 100%;
-            padding: 12px 15px;
-            margin-top: 8px;
-            border: 1px solid #dcdcdc;
-            border-radius: 10px;
-            font-size: 16px;
-            background-color: #f9f9f9;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: #f8fafc;
+            color: #0f172a;
+            font: inherit;
+            font-size: 15px;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        input[type="number"],
+        select {
+            height: 54px;
+            padding: 0 16px;
+        }
+
+        input[type="file"] {
+            padding: 13px;
+            cursor: pointer;
+        }
+
+        input[type="file"]::file-selector-button {
+            margin-right: 14px;
+            border: 0;
+            border-radius: 12px;
+            padding: 10px 14px;
+            background: #e0e7ff;
+            color: var(--primary-dark);
+            font-weight: 800;
+            cursor: pointer;
         }
 
         input[type="file"]:focus,
         input[type="number"]:focus,
         select:focus {
             outline: none;
-            border-color: #3498db;
+            border-color: var(--primary);
+            background: #ffffff;
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
         }
 
         .model-status {
             display: block;
-            margin-top: 6px;
-            color: #7f8c8d;
+            margin-top: 8px;
+            color: var(--muted);
             font-size: 13px;
+            line-height: 1.4;
         }
 
-        button {
-            background-color: #3498db;
-            color: white;
-            padding: 12px 20px;
-            border: none;
-            border-radius: 10px;
+        .submit-button {
+            position: relative;
             width: 100%;
-            font-size: 18px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: background-color 0.3s ease;
-        }
-
-        button:hover {
-            background-color: #2980b9;
-        }
-
-        .mcq {
-            background-color: #f0f4f8;
-            padding: 15px;
-            margin: 15px 0;
-            border-radius: 8px;
-        }
-
-        .mcq p {
-            font-size: 16px;
-        }
-
-        ul {
-            list-style-type: none;
-        }
-
-        a {
-            display: inline-block;
-            padding: 12px 20px;
-            background-color: #1abc9c;
+            min-height: 58px;
+            margin-top: 6px;
+            border: none;
+            border-radius: 18px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
             color: white;
-            text-decoration: none;
-            margin-top: 20px;
-            border-radius: 10px;
-            transition: background-color 0.3s ease;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            cursor: pointer;
+            box-shadow: 0 18px 35px rgba(79, 70, 229, 0.30);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
         }
 
-        a:hover {
-            background-color: #16a085;
+        .submit-button:hover {
+            transform: translateY(-2px);
+            filter: saturate(1.1);
+            box-shadow: 0 24px 42px rgba(79, 70, 229, 0.38);
         }
 
-        @media screen and (max-width: 768px) {
-            .container {
-                width: 90%;
+        .submit-button:active {
+            transform: translateY(0);
+        }
+
+        .note {
+            display: flex;
+            gap: 10px;
+            margin-top: 18px;
+            padding: 14px;
+            border-radius: 18px;
+            background: #f0fdfa;
+            color: #0f766e;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+
+        @media screen and (max-width: 980px) {
+            .page {
+                grid-template-columns: 1fr;
+                gap: 28px;
+                padding: 34px 0;
+            }
+
+            .hero {
+                text-align: center;
+            }
+
+            .hero p {
+                margin: 0 auto;
+            }
+
+            .features {
+                max-width: 680px;
+                margin-left: auto;
+                margin-right: auto;
             }
         }
 
+        @media screen and (max-width: 640px) {
+            .page {
+                width: min(100% - 24px, 1180px);
+            }
+
+            .features {
+                grid-template-columns: 1fr;
+            }
+
+            .container {
+                padding: 24px;
+                border-radius: 26px;
+            }
+
+            .form-header h2 {
+                font-size: 24px;
+            }
+        }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>Generate MCQs from Your Documents</h1>
-        <form action="/generate" method="POST" enctype="multipart/form-data">
-            <div class="form-group">
-                <label for="llmId">Modèle IA avec lequel interagir :</label>
-                <select id="llmId" name="llmId" required>
-                    {% for agent in agents_state.agents %}
-                    <option value="{{ agent.id }}" {% if agent.id == '101' %}selected{% endif %}>{{ agent.name }}</option>
-                    {% endfor %}
-                </select>
-                <input type="hidden" id="llm_name" name="llm_name" value="{{ agents_state.agents[0].name if agents_state.agents else 'gpt-5.5' }}">
-                <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
+    <main class="page">
+        <section class="hero" aria-labelledby="page-title">
+            <div class="badge"><span class="badge-dot"></span> Génération de QCM assistée par IA</div>
+            <h1 id="page-title">Transforme tes cours en <span class="gradient-text">QCM prêts à réviser</span>.</h1>
+            <p>
+                Dépose un ou plusieurs documents, choisis le modèle IA, indique le nombre de questions
+                et obtiens automatiquement des QCM structurés avec les bonnes réponses.
+            </p>
+
+            <div class="features" aria-label="Fonctionnalités principales">
+                <div class="feature">
+                    <strong>Multi-documents</strong>
+                    <span>PDF, TXT et DOCX peuvent être combinés dans une même génération.</span>
+                </div>
+                <div class="feature">
+                    <strong>Modèles IA</strong>
+                    <span>La liste se synchronise automatiquement avec France Student.</span>
+                </div>
+                <div class="feature">
+                    <strong>Export simple</strong>
+                    <span>Les résultats peuvent ensuite être téléchargés en TXT ou PDF.</span>
+                </div>
             </div>
-            <div class="form-group">
-                <label for="file">Upload one or more documents (PDF, TXT, DOCX):</label>
-                <input type="file" id="file" name="file" accept=".pdf,.txt,.docx" multiple required>
+        </section>
+
+        <section class="panel" aria-label="Formulaire de génération">
+            <div class="container">
+                <div class="form-header">
+                    <h2>Créer un nouveau QCM</h2>
+                    <p>Configure ta génération en quelques secondes.</p>
+                </div>
+
+                <form action="/generate" method="POST" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="llmId"><span class="label-icon">✦</span> Modèle IA</label>
+                        <select id="llmId" name="llmId" required>
+                            {% for agent in agents_state.agents %}
+                            <option value="{{ agent.id }}" {% if agent.id == '101' %}selected{% endif %}>{{ agent.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" id="llm_name" name="llm_name" value="{{ agents_state.agents[0].name if agents_state.agents else 'gpt-5.5' }}">
+                        <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="file"><span class="label-icon">↥</span> Documents de cours</label>
+                        <input type="file" id="file" name="file" accept=".pdf,.txt,.docx" multiple required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="num_questions"><span class="label-icon">#</span> Nombre de questions</label>
+                        <input type="number" id="num_questions" name="num_questions" min="1" placeholder="Ex. 10" required>
+                    </div>
+
+                    <button class="submit-button" type="submit">Générer mon QCM</button>
+                </form>
+
+                <div class="note">
+                    <strong>Astuce</strong>
+                    <span>Pour de meilleurs résultats, utilise des documents avec du texte sélectionnable plutôt que des scans.</span>
+                </div>
             </div>
-            <div class="form-group">
-                <label for="num_questions">How many questions do you want?</label>
-                <input type="number" name="num_questions" min="1" required>
-            </div>
-            <button type="submit">Generate MCQs</button>
-        </form>
-    </div>
+        </section>
+    </main>
 
     <script>
         window.initialAgentsState = JSON.parse(document.getElementById('initialAgentsState').textContent);
