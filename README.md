@@ -48,11 +48,11 @@ The easiest way to run this application is using Docker Compose, which will auto
 
    This will:
    - Build and start the France Student AI API wrapper on port 3000
-   - Build and start the MCQ generator app on port 80
+   - Build and start the MCQ generator app on port 8000
 
 3. **Access the application**
 
-   Open your browser and go to: `http://localhost`
+   Open your browser and go to: `http://localhost:8000`
 
 #### Optional HTTPS mode
 
@@ -70,6 +70,8 @@ docker compose --profile https up --build
 
 Then open: `https://localhost/`
 
+If someone opens `http://localhost/` while the HTTPS profile is running, Caddy redirects automatically to `https://localhost/` on port `443`.
+
 Note: with `localhost`, your browser may show a certificate warning because the certificate is generated locally by Caddy.
 
 For a real public domain with automatic Let's Encrypt certificates, point your domain DNS to the server, make sure ports `80` and `443` are open, then run:
@@ -79,7 +81,7 @@ SITE_DOMAIN=example.com \
 docker compose --profile https up --build -d
 ```
 
-In HTTPS mode, the `caddy` service is added as a reverse proxy and provides the HTTPS entry point on port `443`, while the existing HTTP mode on port `80` remains available.
+In HTTPS mode, the `caddy` service is added as a reverse proxy on ports `80` and `443`. Port `80` only redirects users to HTTPS on port `443`.
 
 ### Local Development Setup
 
@@ -160,7 +162,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now mcq-generator
 ```
 
-## Run with Docker Compose (port 80)
+## Run with Docker Compose (port 8000)
 
 1) Create a `.env` file next to `docker-compose.yml`:
 
@@ -177,7 +179,7 @@ EOF
 docker compose up --build
 ```
 
-Then open: `http://localhost/`
+Then open: `http://localhost:8000/`
 
 
 ![WhatsApp Image 2024-10-20 at 17 18 59_dd44d295](https://github.com/user-attachments/assets/0252bcde-1236-4fc9-951c-c100ef89bc12)
