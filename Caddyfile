@@ -1,0 +1,5 @@
+# Par défaut Caddy sert https://localhost avec un certificat local.
+# Pour un vrai domaine, lance avec SITE_DOMAIN=ton-domaine.fr.
+{$SITE_DOMAIN:localhost} {
+	reverse_proxy mcq-app:8000
+}

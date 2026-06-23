@@ -23,3 +23,23 @@ services:
       - ./app.py:/app/app.py
       - ./templates:/app/templates
     restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    profiles:
+      - https
+    depends_on:
+      - mcq-app
+    ports:
+      - "443:443"
+    environment:
+      - SITE_DOMAIN=${SITE_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -54,6 +54,33 @@ The easiest way to run this application is using Docker Compose, which will auto
 
    Open your browser and go to: `http://localhost`
 
+#### Optional HTTPS mode
+
+The default Compose command still runs the site on HTTP:
+
+```bash
+docker compose up --build
+```
+
+To enable HTTPS, enable the `https` Compose profile:
+
+```bash
+docker compose --profile https up --build
+```
+
+Then open: `https://localhost/`
+
+Note: with `localhost`, your browser may show a certificate warning because the certificate is generated locally by Caddy.
+
+For a real public domain with automatic Let's Encrypt certificates, point your domain DNS to the server, make sure ports `80` and `443` are open, then run:
+
+```bash
+SITE_DOMAIN=example.com \
+docker compose --profile https up --build -d
+```
+
+In HTTPS mode, the `caddy` service is added as a reverse proxy and provides the HTTPS entry point on port `443`, while the existing HTTP mode on port `80` remains available.
+
 ### Local Development Setup
 
 For local development without Docker:
