@@ -284,6 +284,15 @@
             animation: fadeIn 0.3s ease;
         }
 
+        .justification {
+            display: block;
+            margin-top: 6px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 400;
+            line-height: 1.5;
+        }
+
         .result-line {
             margin-top: 12px;
             font-size: 14px;
@@ -815,7 +824,10 @@
                                 </svg>
                                 Voir la réponse
                             </button>
-                            <div class="correct-answer">Bonne réponse: <span class="correct-key">{{ q.correct or '' }}</span></div>
+                            <div class="correct-answer">
+                                Bonne réponse: <span class="correct-key">{{ q.correct or '' }}</span>
+                                {% if q.justification %}<span class="justification">Pourquoi : {{ q.justification }}</span>{% endif %}
+                            </div>
                             <div class="result-line"></div>
                         </div>
                     {% endfor %}
@@ -841,7 +853,8 @@
                                     Voir la réponse
                                 </button>
                                 <div class="correct-answer">
-                                    Correct Answer: {{ mcq.split('Correct Answer:')[1].strip() }}
+                                    Correct Answer: {{ mcq.split('Correct Answer:')[1].split('Justification:')[0].strip() }}
+                                    {% if 'Justification:' in mcq %}<span class="justification">Pourquoi : {{ mcq.split('Justification:')[1].strip() }}</span>{% endif %}
                                 </div>
                             </div>
                         {% endif %}

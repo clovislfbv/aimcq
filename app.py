@@ -58,8 +58,113 @@ def _extract_agent_id(agent):
     )
 
 
+def _extract_agent_provider(agent):
+    """Extract the model provider from a France Student agent payload."""
+    if not isinstance(agent, dict):
+        return "Autre"
+
+    provider = (
+        agent.get("modelProvider")
+        or agent.get("provider")
+        or agent.get("providerName")
+        or agent.get("model_provider")
+        or agent.get("vendor")
+    )
+
+    return str(provider).strip() if provider else "Autre"
+
+
+CLAUDE_LOGO_URL = "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg"
+DEEPSEEK_LOGO_URL = "/static/logos/deepseek.svg"
+
+PROVIDER_LOGOS = [
+    ("anthropic", "https://unpkg.com/simple-icons@v11/icons/anthropic.svg"),
+    ("claude", CLAUDE_LOGO_URL),
+    ("google", "https://unpkg.com/simple-icons@v11/icons/google.svg"),
+    ("gemini", "https://unpkg.com/simple-icons@v11/icons/googlegemini.svg"),
+    ("mistral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"),
+    ("mistralai", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"),
+    ("openai", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("meta", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("llama", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("xai", "https://unpkg.com/simple-icons@v11/icons/x.svg"),
+    ("grok", "https://unpkg.com/simple-icons@v11/icons/x.svg"),
+    ("deepseek", DEEPSEEK_LOGO_URL),
+    ("qwen", "https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg"),
+    ("france student", "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60"),
+]
+
+MODEL_LOGOS = [
+    ("claude", CLAUDE_LOGO_URL),
+    ("deepseek", DEEPSEEK_LOGO_URL),
+    ("chatgpt", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("gpt-5", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("gpt-4", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("gpt-3", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("gpt", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("openai", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("o1", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("o3", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("o4", "https://unpkg.com/simple-icons@v11/icons/openai.svg"),
+    ("gemini", "https://unpkg.com/simple-icons@v11/icons/googlegemini.svg"),
+    ("gemma", "https://unpkg.com/simple-icons@v11/icons/google.svg"),
+    ("mistralai", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"),
+    ("mixtral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"),
+    ("mistral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"),
+    ("llama-4", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("llama-3", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("llama", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("meta", "https://unpkg.com/simple-icons@v11/icons/meta.svg"),
+    ("grok", "https://unpkg.com/simple-icons@v11/icons/x.svg"),
+    ("xai", "https://unpkg.com/simple-icons@v11/icons/x.svg"),
+    ("qwen", "https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg"),
+]
+
+
+def _match_logo(text, logo_map):
+    normalized_text = (text or "").lower()
+    for key, logo_url in logo_map:
+        if key in normalized_text:
+            return logo_url
+    return ""
+
+
+def _extract_agent_logos(agent, provider):
+    """Extract or infer separate provider and model logo URLs."""
+    agent_name = str(_extract_agent_name(agent) or "") if isinstance(agent, dict) else ""
+    provider_key = (provider or "").lower()
+
+    provider_logo = ""
+    model_logo = ""
+
+    if isinstance(agent, dict):
+        provider_logo = (
+            agent.get("providerLogo")
+            or agent.get("modelProviderLogo")
+            or agent.get("provider_logo")
+            or agent.get("providerIcon")
+        )
+        model_logo = (
+            agent.get("modelLogo")
+            or agent.get("logo")
+            or agent.get("logoUrl")
+            or agent.get("logoURL")
+            or agent.get("icon")
+            or agent.get("iconUrl")
+            or agent.get("model_logo")
+        )
+
+    provider_logo = str(provider_logo).strip() if provider_logo else _match_logo(provider_key, PROVIDER_LOGOS)
+    model_logo = str(model_logo).strip() if model_logo else _match_logo(agent_name, MODEL_LOGOS)
+
+    return {
+        "providerLogo": provider_logo,
+        "modelLogo": model_logo,
+    }
+
+
 def _normalize_agents_payload(payload):
-    """Normalize France Student agents response into [{id, name}, ...]."""
+    """Normalize France Student agents response into sorted [{id, name, modelProvider, logo}, ...]."""
     agents = payload
 
     if isinstance(payload, dict):
@@ -77,14 +182,36 @@ def _normalize_agents_payload(payload):
         agent_id = _extract_agent_id(agent)
 
         if name and agent_id is not None:
-            normalized_agents.append({"id": str(agent_id), "name": str(name)})
+            provider = _extract_agent_provider(agent)
+            logos = _extract_agent_logos(agent, provider)
+            normalized_agents.append({
+                "id": str(agent_id),
+                "name": str(name),
+                "modelProvider": provider,
+                "providerLogo": logos["providerLogo"],
+                "modelLogo": logos["modelLogo"],
+                "logo": logos["modelLogo"],
+            })
 
-    return normalized_agents
+    return sorted(
+        normalized_agents,
+        key=lambda agent: (
+            agent.get("modelProvider", "").casefold(),
+            agent.get("name", "").casefold(),
+        ),
+    )
 
 
 DEFAULT_LLM_ID = "101"
 DEFAULT_MODEL_NAME = "gpt-5.5"
-DEFAULT_AGENTS = [{"id": DEFAULT_LLM_ID, "name": DEFAULT_MODEL_NAME}]
+DEFAULT_AGENTS = [{
+    "id": DEFAULT_LLM_ID,
+    "name": DEFAULT_MODEL_NAME,
+    "modelProvider": "France Student",
+    "providerLogo": "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
+    "modelLogo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
+    "logo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
+}]
 
 
 agents_cache_lock = threading.Lock()
@@ -509,13 +636,14 @@ def Question_mcqs_generator(input_text, num_questions, llm_id=None):
 
     IMPORTANT LANGUAGE REQUIREMENT:
     - Write ALL questions and answer option texts in French.
-    - Keep the exact format markers in English so the app can parse them: '## MCQ', 'Question:', 'A)', 'B)', 'C)', 'D)', and 'Correct Answer:'.
+    - Keep the exact format markers in English so the app can parse them: '## MCQ', 'Question:', 'A)', 'B)', 'C)', 'D)', 'Correct Answer:', and 'Justification:'.
     - 'Correct Answer:' MUST be a single letter: A, B, C, or D.
 
     Please generate {num_questions} MCQs from the text. Each question should have:
     - A clear question (in French)
     - Four answer options (in French)
     - The correct answer clearly indicated
+    - A short justification in French explaining why the correct answer is right and why each of the three other options is wrong
 
     Format (do not add extra fields):
     ## MCQ
@@ -525,6 +653,7 @@ def Question_mcqs_generator(input_text, num_questions, llm_id=None):
     C) [option C in French]
     D) [option D in French]
     Correct Answer: [A/B/C/D]
+    Justification: [short explanation in French: explain why the correct option is right and why the other options are wrong]
     """
     try:
         response, chat_id = call_france_student_api(prompt, llm_id=llm_id)
@@ -549,7 +678,7 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
     questions: list[dict] = []
 
     option_re = re.compile(
-        r"(?P<key>[ABCD])\)\s*(?P<text>.*?)(?=(?:\n\s*[ABCD]\)|\n\s*Correct Answer:|$))",
+        r"(?P<key>[ABCD])\)\s*(?P<text>.*?)(?=(?:\n\s*[ABCD]\)|\n\s*Correct Answer:|\n\s*Justification:|$))",
         re.DOTALL,
     )
 
@@ -579,7 +708,11 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
 
         # If model returned the full option text instead of a letter, try to map.
         if correct_key is None:
-            m_ans_text = re.search(r"Correct Answer\s*:\s*(.+)$", block, flags=re.IGNORECASE)
+            m_ans_text = re.search(
+                r"Correct Answer\s*:\s*(.+?)(?=\n\s*Justification\s*:|$)",
+                block,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
             if m_ans_text:
                 ans_text = m_ans_text.group(1).strip().replace("**", "")
                 for opt in options:
@@ -587,11 +720,23 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
                         correct_key = opt["key"]
                         break
 
+        justification = ""
+        m_justification = re.search(
+            r"Justification\s*:\s*(.+)$", block, flags=re.IGNORECASE | re.DOTALL
+        )
+        if m_justification:
+            justification = _repair_mojibake(m_justification.group(1).strip().replace("**", ""))
+
         if q_text and len(options) == 4:
             _log_text("Parsed question", q_text)
             for option in options:
                 _log_text(f"Parsed option {option['key']}", option["text"])
-            questions.append({"question": q_text, "options": options, "correct": correct_key})
+            questions.append({
+                "question": q_text,
+                "options": options,
+                "correct": correct_key,
+                "justification": justification,
+            })
 
     return questions
 
@@ -781,4 +926,4 @@ def download_file(filename):
 
 if __name__ == "__main__":
     ensure_app_directories()
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=8000, debug=True)
