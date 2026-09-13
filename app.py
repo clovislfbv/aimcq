@@ -864,8 +864,14 @@ def upload_chat_file():
         try:
             payload = api_response.json()
         except ValueError:
-            payload = {"raw": api_response.text}
-        return jsonify({"kind": "image", "image": payload, "name": uploaded_file.filename})
+            return jsonify({"error": "Le service distant a renvoyé une réponse d'upload invalide"}), 502
+
+        image_uuid = payload.get("uuid") if isinstance(payload, dict) else None
+        if not image_uuid:
+            logging.error("Image upload response has no uuid: %s", payload)
+            return jsonify({"error": "Le service distant n'a pas renvoyé l'identifiant de l'image"}), 502
+
+        return jsonify({"kind": "image", "image": str(image_uuid), "name": uploaded_file.filename})
     except requests.RequestException as error:
         logging.error("Error uploading chat file: %s", error)
         return jsonify({"error": "Le service de fichiers est indisponible"}), 502
