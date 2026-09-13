@@ -255,6 +255,128 @@
             line-height: 1.4;
         }
 
+        .model-picker {
+            display: grid;
+            gap: 10px;
+            max-height: 290px;
+            padding: 4px;
+            overflow-y: auto;
+        }
+
+        .model-provider-group {
+            display: grid;
+            gap: 8px;
+        }
+
+        .model-provider-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 10px 4px 2px;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .model-provider-logo,
+        .model-provider-logo-fallback {
+            flex: 0 0 auto;
+            width: 22px;
+            height: 22px;
+            border-radius: 8px;
+            background: #ffffff;
+        }
+
+        .model-provider-logo {
+            padding: 4px;
+            object-fit: contain;
+            border: 1px solid #e2e8f0;
+        }
+
+        .model-provider-logo-fallback {
+            display: inline-grid;
+            place-items: center;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            font-size: 9px;
+            font-weight: 900;
+            letter-spacing: 0;
+        }
+
+        .model-option {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: #f8fafc;
+            color: #0f172a;
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, transform 0.2s ease;
+        }
+
+        .model-option:hover {
+            transform: translateY(-1px);
+            border-color: #c7d2fe;
+            background: #ffffff;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        .model-option.is-selected {
+            border-color: var(--primary);
+            background: #eef2ff;
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.10);
+        }
+
+        .model-logo,
+        .model-logo-fallback {
+            flex: 0 0 auto;
+            width: 34px;
+            height: 34px;
+            border-radius: 12px;
+            background: #ffffff;
+        }
+
+        .model-logo {
+            padding: 7px;
+            object-fit: contain;
+            border: 1px solid #e2e8f0;
+        }
+
+        .model-logo-fallback {
+            display: inline-grid;
+            place-items: center;
+            background: linear-gradient(135deg, #4f46e5, #06b6d4);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 900;
+        }
+
+        .model-text {
+            min-width: 0;
+            display: grid;
+            gap: 2px;
+        }
+
+        .model-name {
+            overflow: hidden;
+            font-size: 14px;
+            font-weight: 800;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .model-provider {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
         .submit-button {
             position: relative;
             width: 100%;
@@ -371,12 +493,9 @@
 
                 <form action="/generate" method="POST" enctype="multipart/form-data">
                     <div class="form-group">
-                        <label for="llmId"><span class="label-icon">✦</span> Modèle IA</label>
-                        <select id="llmId" name="llmId" required>
-                            {% for agent in agents_state.agents %}
-                            <option value="{{ agent.id }}" {% if agent.id == '101' %}selected{% endif %}>{{ agent.name }}</option>
-                            {% endfor %}
-                        </select>
+                        <label><span class="label-icon">✦</span> Modèle IA</label>
+                        <div id="modelPicker" class="model-picker" role="radiogroup" aria-label="Choisir un modèle IA"></div>
+                        <input type="hidden" id="llmId" name="llmId" value="101" required>
                         <input type="hidden" id="llm_name" name="llm_name" value="{{ agents_state.agents[0].name if agents_state.agents else 'gpt-5.5' }}">
                         <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
                     </div>
@@ -405,36 +524,184 @@
     <script>
         window.initialAgentsState = JSON.parse(document.getElementById('initialAgentsState').textContent);
 
-        function updateSelectedModelName() {
-            const select = document.getElementById('llmId');
-            const llmNameInput = document.getElementById('llm_name');
+        function getProviderInitials(provider) {
+            return (provider || 'IA')
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0].toUpperCase())
+                .join('') || 'IA';
+        }
 
-            if (select.options.length > 0) {
-                llmNameInput.value = select.options[select.selectedIndex].text;
+        const CLAUDE_LOGO_URL = 'https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg';
+        const DEEPSEEK_LOGO_URL = '{{ url_for("static", filename="logos/deepseek.svg") }}';
+
+        function getProviderLogo(provider) {
+            const providerKey = (provider || '').toLowerCase();
+
+            const knownLogos = [
+                ['anthropic', 'https://unpkg.com/simple-icons@v11/icons/anthropic.svg'],
+                ['claude', CLAUDE_LOGO_URL],
+                ['google', 'https://unpkg.com/simple-icons@v11/icons/google.svg'],
+                ['gemini', 'https://unpkg.com/simple-icons@v11/icons/googlegemini.svg'],
+                ['mistralai', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
+                ['mistral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
+                ['openai', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['meta', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['llama', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['xai', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
+                ['grok', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
+                ['deepseek', DEEPSEEK_LOGO_URL],
+                ['qwen', 'https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg'],
+                ['france student', 'https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60'],
+            ];
+
+            const match = knownLogos.find(([key]) => providerKey.includes(key));
+            return match ? match[1] : '';
+        }
+
+        function getModelLogo(modelName = '') {
+            const modelKey = (modelName || '').toLowerCase();
+
+            const knownLogos = [
+                ['claude', CLAUDE_LOGO_URL],
+                ['deepseek', DEEPSEEK_LOGO_URL],
+                ['chatgpt', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['gpt-5', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['gpt-4', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['gpt-3', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['gpt', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['openai', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['o1', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['o3', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['o4', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
+                ['gemini', 'https://unpkg.com/simple-icons@v11/icons/googlegemini.svg'],
+                ['gemma', 'https://unpkg.com/simple-icons@v11/icons/google.svg'],
+                ['mistralai', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
+                ['mixtral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
+                ['mistral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
+                ['llama-4', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['llama-3', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['llama', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['meta', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
+                ['grok', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
+                ['xai', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
+                ['qwen', 'https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg'],
+            ];
+
+            const match = knownLogos.find(([key]) => modelKey.includes(key));
+            return match ? match[1] : '';
+        }
+
+        function createLogoElement(label, logoUrl, className = 'model-logo') {
+            const resolvedLogoUrl = logoUrl;
+
+            if (resolvedLogoUrl) {
+                const logo = document.createElement('img');
+                logo.className = className;
+                logo.src = resolvedLogoUrl;
+                logo.alt = `Logo ${label}`;
+                logo.loading = 'lazy';
+                logo.onerror = () => {
+                    const fallback = document.createElement('span');
+                    fallback.className = className === 'model-provider-logo'
+                        ? 'model-provider-logo-fallback'
+                        : 'model-logo-fallback';
+                    fallback.textContent = getProviderInitials(label);
+                    logo.replaceWith(fallback);
+                };
+                return logo;
+            }
+
+            const fallback = document.createElement('span');
+            fallback.className = className === 'model-provider-logo'
+                ? 'model-provider-logo-fallback'
+                : 'model-logo-fallback';
+            fallback.textContent = getProviderInitials(label);
+            return fallback;
+        }
+
+        function sortAgentsByProvider(agents) {
+            return [...(agents || [])].sort((a, b) => {
+                const providerCompare = (a.modelProvider || '').localeCompare(b.modelProvider || '', 'fr', { sensitivity: 'base' });
+                if (providerCompare !== 0) return providerCompare;
+                return (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' });
+            });
+        }
+
+        function updateSelectedModelName() {
+            const llmIdInput = document.getElementById('llmId');
+            const llmNameInput = document.getElementById('llm_name');
+            const selectedButton = document.querySelector('.model-option.is-selected');
+
+            if (selectedButton) {
+                llmIdInput.value = selectedButton.dataset.id;
+                llmNameInput.value = selectedButton.dataset.name;
             }
         }
 
+        function selectAgent(agentId) {
+            document.querySelectorAll('.model-option').forEach((button) => {
+                const isSelected = button.dataset.id === agentId;
+                button.classList.toggle('is-selected', isSelected);
+                button.setAttribute('aria-checked', String(isSelected));
+                button.tabIndex = isSelected ? 0 : -1;
+            });
+            updateSelectedModelName();
+        }
+
         function renderAgents(agents) {
-            const select = document.getElementById('llmId');
-            const previousValue = select.value;
+            const picker = document.getElementById('modelPicker');
+            const previousValue = document.getElementById('llmId').value;
+            const sortedAgents = sortAgentsByProvider(agents);
+            const selectedAgent = sortedAgents.find((agent) => agent.id === previousValue)
+                || sortedAgents.find((agent) => agent.id === '101')
+                || sortedAgents[0];
 
-            select.innerHTML = '';
+            picker.innerHTML = '';
 
-            agents.forEach((agent) => {
-                const option = document.createElement('option');
-                option.value = agent.id;
-                option.textContent = agent.name;
-                select.appendChild(option);
+            let currentProvider = null;
+            let currentGroup = null;
+
+            sortedAgents.forEach((agent) => {
+                const provider = agent.modelProvider || 'Autre';
+                if (provider !== currentProvider) {
+                    currentProvider = provider;
+                    currentGroup = document.createElement('div');
+                    currentGroup.className = 'model-provider-group';
+
+                    const title = document.createElement('div');
+                    title.className = 'model-provider-title';
+                    title.appendChild(createLogoElement(provider, agent.providerLogo || getProviderLogo(provider), 'model-provider-logo'));
+                    title.appendChild(document.createTextNode(provider));
+                    currentGroup.appendChild(title);
+                    picker.appendChild(currentGroup);
+                }
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'model-option';
+                button.dataset.id = agent.id;
+                button.dataset.name = agent.name;
+                button.setAttribute('role', 'radio');
+                button.setAttribute('aria-checked', 'false');
+                button.addEventListener('click', () => selectAgent(agent.id));
+
+                button.appendChild(createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), 'model-logo'));
+
+                const text = document.createElement('span');
+                text.className = 'model-text';
+                text.innerHTML = `<span class="model-name"></span><span class="model-provider"></span>`;
+                text.querySelector('.model-name').textContent = agent.name;
+                text.querySelector('.model-provider').textContent = provider;
+                button.appendChild(text);
+
+                currentGroup.appendChild(button);
             });
 
-            const options = [...select.options];
-            if (options.some((option) => option.value === previousValue)) {
-                select.value = previousValue;
-            } else if (options.some((option) => option.value === '101')) {
-                select.value = '101';
+            if (selectedAgent) {
+                selectAgent(selectedAgent.id);
             }
-
-            updateSelectedModelName();
         }
 
         async function refreshAgentsInBackground() {
@@ -464,12 +731,8 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            updateSelectedModelName();
+            renderAgents(window.initialAgentsState.agents || []);
             refreshAgentsInBackground();
-        });
-
-        document.getElementById('llmId').addEventListener('change', function () {
-            updateSelectedModelName();
         });
     </script>
 </body>

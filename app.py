@@ -188,6 +188,7 @@ def _normalize_agents_payload(payload):
                 "id": str(agent_id),
                 "name": str(name),
                 "modelProvider": provider,
+                "isDefault": bool(agent.get("isDefault") or agent.get("is_default")),
                 "providerLogo": logos["providerLogo"],
                 "modelLogo": logos["modelLogo"],
                 "logo": logos["modelLogo"],
@@ -208,6 +209,7 @@ DEFAULT_AGENTS = [{
     "id": DEFAULT_LLM_ID,
     "name": DEFAULT_MODEL_NAME,
     "modelProvider": "France Student",
+    "isDefault": True,
     "providerLogo": "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
     "modelLogo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
     "logo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
@@ -352,7 +354,7 @@ def _repair_mojibake(value: str) -> str:
 
     return text
 
-def call_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None):
+def call_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None, images=None):
     """Call the France Student AI API wrapper to generate content or chat, returns (response_text, chat_id)"""
     api_url = get_france_student_api_url()
     chat_endpoint = f"{api_url}/api/chat"
@@ -369,6 +371,7 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
         "message": prompt,
         "newChat": chat_id is None,
         "llmId": llm_id or DEFAULT_LLM_ID,
+        "images": images or [],
     }
     if chat_id:
         payload["chatId"] = chat_id
@@ -544,6 +547,7 @@ app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads/'
 app.config['RESULTS_FOLDER'] = 'results/'
 app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'txt', 'docx'}
+IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'}
 
 # Warm the model cache as soon as each Flask/Gunicorn worker starts. The page can
 # then render immediately with the latest known list instead of waiting on IA auth.
@@ -551,6 +555,14 @@ refresh_agents_cache_async()
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
+
+
+def is_image_upload(uploaded_file):
+    """Return whether an upload must be forwarded to the remote image API."""
+    filename = uploaded_file.filename or ""
+    extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ""
+    mimetype = (uploaded_file.mimetype or "").lower()
+    return mimetype.startswith("image/") or extension in IMAGE_EXTENSIONS
 
 def unique_upload_path(filename):
     """Return a non-colliding upload path while keeping a readable filename."""
@@ -798,6 +810,95 @@ def create_pdf(mcqs, filename):
 def index():
     agents_state = get_cached_agents_state()
     return render_template('index.html', agents_state=agents_state)
+
+
+@app.route('/chat', methods=['GET'])
+def chat_page():
+    """Render a fresh, standalone AI conversation."""
+    agents_state = get_cached_agents_state()
+    return render_template('chat.html', agents_state=agents_state)
+
+
+@app.route('/chat/files', methods=['POST'])
+def upload_chat_file():
+    """Upload images remotely or extract text from supported documents locally."""
+    uploaded_file = request.files.get('file')
+    if not uploaded_file or not uploaded_file.filename:
+        return jsonify({"error": "Un fichier est requis"}), 400
+
+    if not is_image_upload(uploaded_file):
+        try:
+            document_text, saved_filenames = combine_uploaded_file_texts([uploaded_file])
+        except (ValueError, OSError, UnicodeError) as error:
+            return jsonify({"error": str(error)}), 400
+        except Exception as error:
+            logging.error("Error extracting chat document: %s", error)
+            return jsonify({"error": "Le document n'a pas pu être lu"}), 400
+
+        if not document_text:
+            return jsonify({"error": "Aucun texte n'a pu être extrait du document"}), 400
+
+        document_name = saved_filenames[0] if saved_filenames else secure_filename(uploaded_file.filename)
+        document_markdown = f"## Document joint : {document_name}\n\n{document_text}"
+        return jsonify({
+            "kind": "document",
+            "name": uploaded_file.filename,
+            "document_markdown": document_markdown,
+        })
+
+    try:
+        api_response = requests.post(
+            f"{get_france_student_api_url()}/api/files/upload",
+            files={
+                "file": (
+                    secure_filename(uploaded_file.filename),
+                    uploaded_file.stream,
+                    uploaded_file.mimetype or "application/octet-stream",
+                )
+            },
+            timeout=300,
+        )
+        if not api_response.ok:
+            return jsonify({"error": f"Échec de l'envoi du fichier : {api_response.text}"}), 502
+
+        try:
+            payload = api_response.json()
+        except ValueError:
+            payload = {"raw": api_response.text}
+        return jsonify({"kind": "image", "image": payload, "name": uploaded_file.filename})
+    except requests.RequestException as error:
+        logging.error("Error uploading chat file: %s", error)
+        return jsonify({"error": "Le service de fichiers est indisponible"}), 502
+
+
+@app.route('/chat/message', methods=['POST'])
+def chat_message():
+    """Send one message and create or continue the active remote conversation."""
+    data = request.get_json(silent=True) or {}
+    message = str(data.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "Le message est requis"}), 400
+
+    try:
+        document_markdown = str(data.get("document_markdown") or "").strip()
+        if document_markdown:
+            message = (
+                f"{message}\n\n"
+                "Les documents suivants ont été convertis en Markdown. Utilisez-les comme contexte "
+                "pour répondre à la demande, en signalant toute information absente.\n\n"
+                f"{document_markdown}"
+            )
+
+        response_text, chat_id = call_france_student_api(
+            message,
+            chat_id=data.get("chat_id") or None,
+            llm_id=data.get("llmId") or DEFAULT_LLM_ID,
+            images=data.get("images") or [],
+        )
+        return jsonify({"response": response_text, "chat_id": chat_id})
+    except Exception as error:
+        logging.error("Error in chat message route: %s", error)
+        return jsonify({"error": f"La réponse de l'IA n'a pas pu être obtenue : {error}"}), 500
 
 
 @app.route('/getagents', methods=['GET'])
