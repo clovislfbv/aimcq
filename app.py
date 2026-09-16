@@ -1,6 +1,6 @@
 import os
 import re
-from flask import Flask, render_template, request, send_file, jsonify
+from flask import Flask, Response, render_template, request, send_file, jsonify, stream_with_context
 import pdfplumber
 import docx
 import csv
@@ -543,6 +543,59 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
     return full_response, ret_chat_id
 
 
+def stream_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None, images=None):
+    """Return the wrapper's Server-Sent Events without buffering the response."""
+    model_id = llm_id or DEFAULT_LLM_ID
+    payload = {
+        "message": prompt,
+        "newChat": chat_id is None,
+        "llmId": model_id,
+        "agentId": model_id,
+        "enableCanvas": False,
+        "enableWebSearch": True,
+        "images": images or [],
+    }
+    if chat_id:
+        payload.update({"chatId": chat_id, "newChat": False})
+
+    if not username or not password:
+        env_username, env_password = get_france_student_credentials()
+        username = username or env_username
+        password = password or env_password
+    if username:
+        payload["username"] = username
+    if password:
+        payload["password"] = password
+
+    try:
+        upstream = requests.post(
+            f"{get_france_student_api_url()}/api/chat", json=payload, stream=True,
+            timeout=(15, 300), headers={"Accept": "text/event-stream"},
+        )
+    except requests.RequestException as error:
+        raise RuntimeError(f"HTTP request to France Student API failed: {error}") from error
+
+    if not upstream.ok:
+        try:
+            error_body = upstream.text
+        finally:
+            upstream.close()
+        raise RuntimeError(f"France Student API returned HTTP {upstream.status_code}: {error_body}")
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=None, decode_unicode=False):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return Response(
+        stream_with_context(generate()), content_type="text/event-stream; charset=utf-8",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads/'
 app.config['RESULTS_FOLDER'] = 'results/'
@@ -602,6 +655,37 @@ def combine_uploaded_file_texts(uploaded_files):
             logging.warning("No text extracted from uploaded file: %s", filename)
 
     return "\n\n".join(combined_sections), saved_filenames
+
+
+def extract_chat_document_text(uploaded_file):
+    """Save a chat attachment and extract its text, regardless of text extension."""
+    safe_name = secure_filename(uploaded_file.filename)
+    if not safe_name:
+        raise ValueError("Le nom du fichier est invalide")
+
+    filename, file_path = unique_upload_path(safe_name)
+    uploaded_file.save(file_path)
+    extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+
+    if extension in {'pdf', 'docx'}:
+        text = extract_text_from_file(file_path)
+    else:
+        with open(file_path, 'rb') as file:
+            content = file.read()
+
+        if b'\x00' in content:
+            raise ValueError(f"Le fichier n'est pas un fichier texte lisible : {uploaded_file.filename}")
+
+        try:
+            # utf-8-sig also removes a possible UTF-8 BOM, common in exported files.
+            text = content.decode('utf-8-sig')
+        except UnicodeDecodeError as error:
+            raise ValueError(
+                f"Le fichier doit être un fichier texte encodé en UTF-8 : {uploaded_file.filename}"
+            ) from error
+
+    return text, filename
+
 
 def extract_text_from_saved_files(filenames):
     """Extract and combine text from files already stored in the upload folder."""
@@ -828,7 +912,7 @@ def upload_chat_file():
 
     if not is_image_upload(uploaded_file):
         try:
-            document_text, saved_filenames = combine_uploaded_file_texts([uploaded_file])
+            document_text, document_name = extract_chat_document_text(uploaded_file)
         except (ValueError, OSError, UnicodeError) as error:
             return jsonify({"error": str(error)}), 400
         except Exception as error:
@@ -838,7 +922,6 @@ def upload_chat_file():
         if not document_text:
             return jsonify({"error": "Aucun texte n'a pu être extrait du document"}), 400
 
-        document_name = saved_filenames[0] if saved_filenames else secure_filename(uploaded_file.filename)
         document_markdown = f"## Document joint : {document_name}\n\n{document_text}"
         return jsonify({
             "kind": "document",
@@ -893,6 +976,12 @@ def chat_message():
                 "Les documents suivants ont été convertis en Markdown. Utilisez-les comme contexte "
                 "pour répondre à la demande, en signalant toute information absente.\n\n"
                 f"{document_markdown}"
+            )
+
+        if "text/event-stream" in request.headers.get("Accept", ""):
+            return stream_france_student_api(
+                message, chat_id=data.get("chat_id") or None,
+                llm_id=data.get("llmId") or DEFAULT_LLM_ID, images=data.get("images") or [],
             )
 
         response_text, chat_id = call_france_student_api(
