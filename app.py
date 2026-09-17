@@ -601,6 +601,8 @@ app.config['UPLOAD_FOLDER'] = 'uploads/'
 app.config['RESULTS_FOLDER'] = 'results/'
 app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'txt', 'docx'}
 IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'}
+MAX_CHAT_MESSAGE_CHARACTERS = 1_000_000
+MAX_CHAT_DOCUMENT_CHARACTERS = 800_000
 
 # Warm the model cache as soon as each Flask/Gunicorn worker starts. The page can
 # then render immediately with the latest known list instead of waiting on IA auth.
@@ -684,7 +686,57 @@ def extract_chat_document_text(uploaded_file):
                 f"Le fichier doit être un fichier texte encodé en UTF-8 : {uploaded_file.filename}"
             ) from error
 
+        if extension == 'ipynb':
+            text = extract_jupyter_notebook_text(text, filename)
+
     return text, filename
+
+
+def _notebook_cell_source(cell):
+    """Return the source of a Jupyter cell regardless of its JSON representation."""
+    source = cell.get('source', '')
+    return ''.join(source) if isinstance(source, list) else str(source)
+
+
+def extract_jupyter_notebook_text(content, filename):
+    """Extract useful notebook cells without serializing outputs such as Base64 images."""
+    try:
+        notebook = json.loads(content)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Le notebook Jupyter est invalide : {filename}") from error
+
+    cells = notebook.get('cells')
+    if not isinstance(cells, list):
+        raise ValueError(f"Le notebook Jupyter ne contient pas de cellules : {filename}")
+
+    sections = []
+    for number, cell in enumerate(cells, start=1):
+        if not isinstance(cell, dict):
+            continue
+
+        source = _notebook_cell_source(cell).strip()
+        if not source:
+            continue
+
+        cell_type = cell.get('cell_type')
+        if cell_type == 'markdown':
+            sections.append(f"## Cellule Markdown {number}\n\n{source}")
+        elif cell_type == 'code':
+            sections.append(f"## Cellule Code {number}\n\n```python\n{source}\n```")
+
+    if not sections:
+        return "[Le notebook ne contient aucune cellule Markdown ou Code non vide.]"
+
+    return "\n\n".join(sections)
+
+
+def truncate_chat_document_text(text, limit=MAX_CHAT_DOCUMENT_CHARACTERS):
+    """Keep document context safely below the upstream message character limit."""
+    if len(text) <= limit:
+        return text
+
+    marker = "\n\n[Contexte du document tronqué pour respecter la limite de l'API.]"
+    return text[:limit - len(marker)] + marker
 
 
 def extract_text_from_saved_files(filenames):
@@ -922,7 +974,9 @@ def upload_chat_file():
         if not document_text:
             return jsonify({"error": "Aucun texte n'a pu être extrait du document"}), 400
 
-        document_markdown = f"## Document joint : {document_name}\n\n{document_text}"
+        document_markdown = truncate_chat_document_text(
+            f"## Document joint : {document_name}\n\n{document_text}"
+        )
         return jsonify({
             "kind": "document",
             "name": uploaded_file.filename,
@@ -971,11 +1025,19 @@ def chat_message():
     try:
         document_markdown = str(data.get("document_markdown") or "").strip()
         if document_markdown:
+            document_markdown = truncate_chat_document_text(document_markdown)
             message = (
                 f"{message}\n\n"
                 "Les documents suivants ont été convertis en Markdown. Utilisez-les comme contexte "
                 "pour répondre à la demande, en signalant toute information absente.\n\n"
                 f"{document_markdown}"
+            )
+
+        if len(message) > MAX_CHAT_MESSAGE_CHARACTERS:
+            raise ValueError(
+                "Le message et ses documents dépassent la limite de "
+                f"{MAX_CHAT_MESSAGE_CHARACTERS:,} caractères de l'API. "
+                "Réduisez le message ou joignez moins de contenu."
             )
 
         if "text/event-stream" in request.headers.get("Accept", ""):
