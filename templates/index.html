@@ -256,11 +256,73 @@
         }
 
         .model-picker {
+            position: relative;
+        }
+
+        .model-trigger {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 60px;
+            padding: 12px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: #f8fafc;
+            color: #0f172a;
+            text-align: left;
+            cursor: pointer;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .model-trigger:hover,
+        .model-picker.is-open .model-trigger {
+            border-color: var(--primary);
+            background: #ffffff;
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.10);
+        }
+
+        .model-trigger-chevron {
+            flex: 0 0 auto;
+            width: 11px;
+            height: 11px;
+            margin-left: auto;
+            border-right: 2px solid #475569;
+            border-bottom: 2px solid #475569;
+            transform: rotate(45deg) translateY(-3px);
+            transition: transform 0.2s ease;
+        }
+
+        .model-trigger-content {
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .model-picker.is-open .model-trigger-chevron {
+            transform: rotate(225deg) translateY(-1px);
+        }
+
+        .model-menu {
+            position: absolute;
+            z-index: 20;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            display: none;
+            max-height: 310px;
+            padding: 8px;
+            overflow-y: auto;
+            border: 1px solid #cbd5e1;
+            border-radius: 18px;
+            background: #ffffff;
+            box-shadow: 0 20px 44px rgba(15, 23, 42, 0.20);
+        }
+
+        .model-picker.is-open .model-menu {
             display: grid;
             gap: 10px;
-            max-height: 290px;
-            padding: 4px;
-            overflow-y: auto;
         }
 
         .model-provider-group {
@@ -312,7 +374,7 @@
             gap: 12px;
             padding: 12px;
             border: 1px solid var(--line);
-            border-radius: 16px;
+            border-radius: 12px;
             background: #f8fafc;
             color: #0f172a;
             text-align: left;
@@ -331,6 +393,14 @@
             border-color: var(--primary);
             background: #eef2ff;
             box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.10);
+        }
+
+        .model-option.is-selected::after {
+            content: '✓';
+            margin-left: auto;
+            color: var(--primary-dark);
+            font-size: 18px;
+            font-weight: 900;
         }
 
         .model-logo,
@@ -494,9 +564,9 @@
                 <form action="/generate" method="POST" enctype="multipart/form-data">
                     <div class="form-group">
                         <label><span class="label-icon">✦</span> Modèle IA</label>
-                        <div id="modelPicker" class="model-picker" role="radiogroup" aria-label="Choisir un modèle IA"></div>
-                        <input type="hidden" id="llmId" name="llmId" value="101" required>
-                        <input type="hidden" id="llm_name" name="llm_name" value="{{ agents_state.agents[0].name if agents_state.agents else 'gpt-5.5' }}">
+                        <div id="modelPicker" class="model-picker" aria-label="Choisir un modèle IA"></div>
+                        <input type="hidden" id="llmId" name="llmId" value="" required>
+                        <input type="hidden" id="llm_name" name="llm_name" value="">
                         <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
                     </div>
 
@@ -629,6 +699,14 @@
             });
         }
 
+        // Keep the root page aligned with /chat: France Student's isDefault flag
+        // determines the model selected for a new conversation/QCM.
+        function getDefaultModelId(modelList) {
+            return modelList.find((agent) => agent.isDefault === true)?.id
+                || modelList[0]?.id
+                || '';
+        }
+
         function updateSelectedModelName() {
             const llmIdInput = document.getElementById('llmId');
             const llmNameInput = document.getElementById('llm_name');
@@ -640,7 +718,16 @@
             }
         }
 
-        function selectAgent(agentId) {
+        function setModelMenuOpen(isOpen) {
+            const picker = document.getElementById('modelPicker');
+            const trigger = picker.querySelector('.model-trigger');
+            picker.classList.toggle('is-open', isOpen);
+            if (trigger) {
+                trigger.setAttribute('aria-expanded', String(isOpen));
+            }
+        }
+
+        function selectAgent(agentId, closeMenu = true, agents = window.initialAgentsState.agents || []) {
             document.querySelectorAll('.model-option').forEach((button) => {
                 const isSelected = button.dataset.id === agentId;
                 button.classList.toggle('is-selected', isSelected);
@@ -648,6 +735,28 @@
                 button.tabIndex = isSelected ? 0 : -1;
             });
             updateSelectedModelName();
+            updateModelTrigger(agentId, agents);
+            if (closeMenu) {
+                setModelMenuOpen(false);
+            }
+        }
+
+        function updateModelTrigger(agentId, agents = window.initialAgentsState.agents || []) {
+            const picker = document.getElementById('modelPicker');
+            const triggerContent = picker.querySelector('.model-trigger-content');
+            const agent = agents.find((item) => item.id === agentId);
+            if (!triggerContent || !agent) return;
+
+            const provider = agent.modelProvider || 'Autre';
+            triggerContent.replaceChildren(
+                createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), 'model-logo'),
+            );
+            const text = document.createElement('span');
+            text.className = 'model-text';
+            text.innerHTML = '<span class="model-name"></span><span class="model-provider"></span>';
+            text.querySelector('.model-name').textContent = agent.name;
+            text.querySelector('.model-provider').textContent = provider;
+            triggerContent.appendChild(text);
         }
 
         function renderAgents(agents) {
@@ -655,10 +764,33 @@
             const previousValue = document.getElementById('llmId').value;
             const sortedAgents = sortAgentsByProvider(agents);
             const selectedAgent = sortedAgents.find((agent) => agent.id === previousValue)
-                || sortedAgents.find((agent) => agent.id === '101')
+                || sortedAgents.find((agent) => agent.id === getDefaultModelId(sortedAgents))
                 || sortedAgents[0];
 
-            picker.innerHTML = '';
+            picker.replaceChildren();
+            picker.classList.remove('is-open');
+
+            const trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.className = 'model-trigger';
+            trigger.setAttribute('aria-haspopup', 'listbox');
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.setAttribute('aria-label', 'Afficher les modèles IA disponibles');
+            const triggerContent = document.createElement('span');
+            triggerContent.className = 'model-trigger-content';
+            trigger.appendChild(triggerContent);
+            const chevron = document.createElement('span');
+            chevron.className = 'model-trigger-chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+            trigger.appendChild(chevron);
+            trigger.addEventListener('click', () => setModelMenuOpen(!picker.classList.contains('is-open')));
+            picker.appendChild(trigger);
+
+            const menu = document.createElement('div');
+            menu.className = 'model-menu';
+            menu.setAttribute('role', 'radiogroup');
+            menu.setAttribute('aria-label', 'Modèles IA disponibles');
+            picker.appendChild(menu);
 
             let currentProvider = null;
             let currentGroup = null;
@@ -675,7 +807,7 @@
                     title.appendChild(createLogoElement(provider, agent.providerLogo || getProviderLogo(provider), 'model-provider-logo'));
                     title.appendChild(document.createTextNode(provider));
                     currentGroup.appendChild(title);
-                    picker.appendChild(currentGroup);
+                    menu.appendChild(currentGroup);
                 }
 
                 const button = document.createElement('button');
@@ -685,7 +817,7 @@
                 button.dataset.name = agent.name;
                 button.setAttribute('role', 'radio');
                 button.setAttribute('aria-checked', 'false');
-                button.addEventListener('click', () => selectAgent(agent.id));
+                button.addEventListener('click', () => selectAgent(agent.id, true, sortedAgents));
 
                 button.appendChild(createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), 'model-logo'));
 
@@ -700,7 +832,7 @@
             });
 
             if (selectedAgent) {
-                selectAgent(selectedAgent.id);
+                selectAgent(selectedAgent.id, false, sortedAgents);
             }
         }
 
@@ -717,8 +849,8 @@
                 }
 
                 if (data.signature && data.signature !== currentSignature) {
-                    renderAgents(data.agents || []);
                     window.initialAgentsState = data;
+                    renderAgents(data.agents || []);
                     status.textContent = 'Nouveaux modèles détectés : liste mise à jour.';
                     return;
                 }
@@ -733,6 +865,17 @@
         document.addEventListener('DOMContentLoaded', () => {
             renderAgents(window.initialAgentsState.agents || []);
             refreshAgentsInBackground();
+            document.addEventListener('click', (event) => {
+                const picker = document.getElementById('modelPicker');
+                if (picker && !picker.contains(event.target)) {
+                    setModelMenuOpen(false);
+                }
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    setModelMenuOpen(false);
+                }
+            });
         });
     </script>
 </body>

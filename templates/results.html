@@ -918,6 +918,7 @@
         // Filename and AI conversation details
         const documentFilename = "{{ filename or '' }}";
         const documentFilenames = JSON.parse('{{ filenames|default([])|tojson|safe }}');
+        const conversationLlmId = {{ llm_id|tojson }};
         let activeChatId = "{{ chat_id or '' }}" || null;
 
         // Mobile responsive tab switching
@@ -1157,7 +1158,9 @@
                         message: message,
                         filename: documentFilename,
                         filenames: documentFilenames,
-                        chat_id: activeChatId
+                        chat_id: activeChatId,
+                        // France Student requires continuations to use the model that created the chat.
+                        llmId: conversationLlmId
                     })
                 });
 
