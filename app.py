@@ -1014,6 +1014,36 @@ def upload_chat_file():
         return jsonify({"error": "Le service de fichiers est indisponible"}), 502
 
 
+CHAT_ID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
+@app.route('/chat/conversations/<chat_id>', methods=['GET'])
+def chat_conversation_details(chat_id):
+    """Proxy one France Student conversation for IDs saved in this browser."""
+    if not CHAT_ID_PATTERN.fullmatch(chat_id):
+        return jsonify({"error": "L'identifiant de conversation est invalide"}), 400
+
+    try:
+        upstream = requests.get(
+            f"{get_france_student_api_url()}/api/chats/{chat_id}",
+            timeout=60,
+            headers={"Accept": "application/json"},
+        )
+    except requests.RequestException as error:
+        logging.error("Unable to retrieve chat %s: %s", chat_id, error)
+        return jsonify({"error": "Le service des conversations est indisponible"}), 502
+
+    try:
+        payload = upstream.json()
+    except ValueError:
+        payload = {"error": upstream.text or "Réponse de conversation invalide"}
+
+    return jsonify(payload), upstream.status_code
+
+
 @app.route('/chat/message', methods=['POST'])
 def chat_message():
     """Send one message and create or continue the active remote conversation."""
