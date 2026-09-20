@@ -693,13 +693,51 @@ def extract_chat_document_text(uploaded_file):
 
 
 def _notebook_cell_source(cell):
-    """Return the source of a Jupyter cell regardless of its JSON representation."""
-    source = cell.get('source', '')
-    return ''.join(source) if isinstance(source, list) else str(source)
+    """Return notebook source or output text regardless of its JSON representation."""
+    value = cell.get('source', '') if isinstance(cell, dict) else cell
+    return ''.join(value) if isinstance(value, list) else str(value or '')
+
+
+def _notebook_output_text(output):
+    """Return textual Jupyter output while deliberately excluding binary media."""
+    if not isinstance(output, dict):
+        return ''
+
+    output_type = output.get('output_type')
+    if output_type == 'stream':
+        return _notebook_cell_source(output.get('text', '')).strip()
+
+    if output_type == 'error':
+        traceback = output.get('traceback', [])
+        traceback_text = _notebook_cell_source(traceback).strip()
+        error_name = str(output.get('ename') or '').strip()
+        error_value = str(output.get('evalue') or '').strip()
+        summary = ': '.join(part for part in (error_name, error_value) if part)
+        return '\n'.join(part for part in (summary, traceback_text) if part).strip()
+
+    data = output.get('data')
+    if not isinstance(data, dict):
+        return ''
+
+    for mime_type in ('text/plain', 'text/markdown'):
+        value = data.get(mime_type)
+        if value is not None:
+            return _notebook_cell_source(value).strip()
+
+    return ''
+
+
+def _notebook_cell_outputs(cell):
+    """Extract readable outputs from a Jupyter code cell, excluding binary payloads."""
+    outputs = cell.get('outputs', [])
+    if not isinstance(outputs, list):
+        return []
+
+    return [text for output in outputs if (text := _notebook_output_text(output))]
 
 
 def extract_jupyter_notebook_text(content, filename):
-    """Extract useful notebook cells without serializing outputs such as Base64 images."""
+    """Extract notebook cells and readable outputs without serializing binary media."""
     try:
         notebook = json.loads(content)
     except json.JSONDecodeError as error:
@@ -722,7 +760,12 @@ def extract_jupyter_notebook_text(content, filename):
         if cell_type == 'markdown':
             sections.append(f"## Cellule Markdown {number}\n\n{source}")
         elif cell_type == 'code':
-            sections.append(f"## Cellule Code {number}\n\n```python\n{source}\n```")
+            section = f"## Cellule Code {number}\n\n```python\n{source}\n```"
+            outputs = _notebook_cell_outputs(cell)
+            if outputs:
+                output_text = "\n\n".join(outputs)
+                section += f"\n\n### Sortie de la cellule {number}\n\n```text\n{output_text}\n```"
+            sections.append(section)
 
     if not sections:
         return "[Le notebook ne contient aucune cellule Markdown ou Code non vide.]"
