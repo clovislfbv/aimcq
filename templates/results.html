@@ -360,7 +360,13 @@
         .chat-panel {
             display: flex;
             flex-direction: column;
+            height: 650px;
+            max-height: calc(100vh - 90px);
             min-height: 400px;
+            overflow: hidden;
+            position: sticky;
+            top: 30px;
+            align-self: start;
         }
 
         .chat-header {
@@ -399,7 +405,21 @@
             flex-direction: column;
             gap: 15px;
             margin-bottom: 15px;
-            flex-shrink: 0;
+            min-height: 0;
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 6px;
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 transparent;
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 999px;
         }
 
         .chat-bubble {
@@ -708,7 +728,14 @@
             }
 
             .chat-panel {
+                height: 650px;
+                max-height: calc(100vh - 180px);
                 min-height: 350px;
+                position: static;
+            }
+
+            .pane.chat-panel.active {
+                display: flex;
             }
         }
 
