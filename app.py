@@ -819,8 +819,27 @@ def extract_text_from_file(file_path):
         return text
     return None
 
-def Question_mcqs_generator(input_text, num_questions, llm_id=None):
+def Question_mcqs_generator(
+    input_text,
+    num_questions,
+    llm_id=None,
+    difficulty="mixte",
+    custom_instructions="",
+):
     _log_text("Generator input text", input_text)
+    difficulty_instructions = {
+        "facile": "Privilégie les connaissances essentielles et des distracteurs clairement distincts.",
+        "intermédiaire": "Évalue la compréhension et l'application des notions avec des distracteurs plausibles.",
+        "difficile": "Propose des questions exigeantes, qui demandent de relier plusieurs notions, avec des distracteurs très plausibles.",
+        "mixte": "Varie les questions entre les niveaux facile, intermédiaire et difficile.",
+    }
+    selected_difficulty = difficulty if difficulty in difficulty_instructions else "mixte"
+    additional_instructions = custom_instructions.strip()
+    custom_instruction_block = (
+        f"\n    Consignes supplémentaires de l'utilisateur :\n    {additional_instructions}\n"
+        if additional_instructions
+        else ""
+    )
     prompt = f"""
     You are an AI assistant helping the user generate multiple-choice questions (MCQs) based on the following text:
     '{input_text}'
@@ -835,6 +854,8 @@ def Question_mcqs_generator(input_text, num_questions, llm_id=None):
     - Four answer options (in French)
     - The correct answer clearly indicated
     - A short justification in French explaining why the correct answer is right and why each of the three other options is wrong
+    - Niveau de difficulté demandé : {selected_difficulty}. {difficulty_instructions[selected_difficulty]}
+    {custom_instruction_block}
 
     Format (do not add extra fields):
     ## MCQ
@@ -865,11 +886,15 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
     mcqs_text = _repair_mojibake(mcqs_text)
     _log_text("Parse MCQs input", mcqs_text)
 
-    blocks = [b.strip() for b in mcqs_text.split("## MCQ") if b.strip()]
+    blocks = [
+        block.strip()
+        for block in re.split(r"##\s*MCQ\b", mcqs_text, flags=re.IGNORECASE)
+        if block.strip()
+    ]
     questions: list[dict] = []
 
     option_re = re.compile(
-        r"(?P<key>[ABCD])\)\s*(?P<text>.*?)(?=(?:\n\s*[ABCD]\)|\n\s*Correct Answer:|\n\s*Justification:|$))",
+        r"(?<!\S)(?P<key>[ABCD])\)\s*(?P<text>.*?)(?=(?:\s+(?:[ABCD]\)|Correct Answer:|Justification:)|$))",
         re.DOTALL,
     )
 
@@ -882,7 +907,7 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
             q_text = m_q.group(1).strip()
 
         # Cut question at first option marker if present.
-        q_text = re.split(r"\n\s*A\)", q_text, maxsplit=1)[0].strip()
+        q_text = re.split(r"\s+A\)", q_text, maxsplit=1)[0].strip()
         q_text = q_text.replace("**", "").strip()
         q_text = _repair_mojibake(q_text)
 
@@ -1167,10 +1192,29 @@ def generate_mcqs():
     if not text:
         return "Could not extract text from the selected file(s)", 400
 
-    num_questions = int(request.form['num_questions'])
+    try:
+        num_questions = int(request.form['num_questions'])
+    except (KeyError, TypeError, ValueError):
+        return "Le nombre de questions doit être un entier valide.", 400
+    if not 1 <= num_questions <= 100:
+        return "Le nombre de questions doit être compris entre 1 et 100.", 400
+
+    difficulty = request.form.get("difficulty", "mixte").strip().lower()
+    if difficulty not in {"facile", "intermédiaire", "difficile", "mixte"}:
+        return "Le niveau de difficulté sélectionné est invalide.", 400
+    custom_instructions = request.form.get("custom_instructions", "").strip()
+    if len(custom_instructions) > 1000:
+        return "Les consignes personnalisées ne peuvent pas dépasser 1000 caractères.", 400
+
     llm_id = request.form.get('llmId') or request.form.get('llm_id') or DEFAULT_LLM_ID
     llm_name = request.form.get('llm_name') or DEFAULT_MODEL_NAME
-    mcqs, chat_id = Question_mcqs_generator(text, num_questions, llm_id=llm_id)
+    mcqs, chat_id = Question_mcqs_generator(
+        text,
+        num_questions,
+        llm_id=llm_id,
+        difficulty=difficulty,
+        custom_instructions=custom_instructions,
+    )
     questions = parse_mcqs(mcqs)
 
     # Save the generated MCQs to a file. Use a combined name when several files are provided.
