@@ -6,6 +6,7 @@
     <title>QCM & Assistant IA - Résultats</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <style>
@@ -202,6 +203,34 @@
             color: var(--text-primary);
             line-height: 1.5;
             margin-bottom: 18px;
+        }
+
+        .markdown-content p {
+            margin: 0 0 8px;
+        }
+
+        .markdown-content p:last-child {
+            margin-bottom: 0;
+        }
+
+        .markdown-content ul,
+        .markdown-content ol {
+            margin: 6px 0;
+            padding-left: 22px;
+        }
+
+        .markdown-content code {
+            padding: 2px 5px;
+            border-radius: 4px;
+            background: #e2e8f0;
+        }
+
+        .markdown-content pre {
+            overflow-x: auto;
+            margin: 8px 0;
+            padding: 8px;
+            border-radius: 6px;
+            background: #e2e8f0;
         }
 
         .options {
@@ -838,10 +867,10 @@
                 {% if questions and questions|length > 0 %}
                     {% for q in questions %}
                         <div class="mcq" data-correct="{{ q.correct or '' }}">
-                            <div class="question">{{ loop.index }}. {{ q.question }}</div>
+                            <div class="question">{{ loop.index }}. <span class="markdown-content">{{ q.question }}</span></div>
                             <div class="options">
                                 {% for opt in q.options %}
-                                    <button type="button" class="option" data-key="{{ opt.key }}">{{ opt.key }}) {{ opt.text }}</button>
+                                    <button type="button" class="option" data-key="{{ opt.key }}">{{ opt.key }}) <span class="markdown-content">{{ opt.text }}</span></button>
                                 {% endfor %}
                             </div>
                             <button class="view-answer-btn" type="button" onclick="toggleAnswer(this)">
@@ -853,7 +882,7 @@
                             </button>
                             <div class="correct-answer">
                                 Bonne réponse: <span class="correct-key">{{ q.correct or '' }}</span>
-                                {% if q.justification %}<span class="justification">Pourquoi : {{ q.justification }}</span>{% endif %}
+                                {% if q.justification %}<span class="justification">Pourquoi : <span class="markdown-content">{{ q.justification }}</span></span>{% endif %}
                             </div>
                             <div class="result-line"></div>
                         </div>
@@ -1091,7 +1120,7 @@
             }
         }
 
-        function renderChatContent(text) {
+        function renderMarkdownContent(text, inline = false) {
             const mathBlocks = [];
             const stashMath = (latex, displayMode) => {
                 const id = `XMATHX${mathBlocks.length}XMATHX`;
@@ -1106,7 +1135,7 @@
             protected = protected.replace(/(?<!\$)\$([^\$\n]+?)\$(?!\$)/g, (_, latex) => stashMath(latex.trim(), false));
 
             let html = typeof marked !== 'undefined'
-                ? marked.parse(protected)
+                ? (inline ? marked.parseInline(protected) : marked.parse(protected))
                 : protected.replace(/\n/g, '<br>');
 
             for (const { id, latex, displayMode } of mathBlocks) {
@@ -1125,6 +1154,17 @@
 
             return html;
         }
+
+        function renderChatContent(text) {
+            return renderMarkdownContent(text);
+        }
+
+        document.querySelectorAll('.markdown-content').forEach((element) => {
+            const rendered = renderMarkdownContent(element.textContent || '', true);
+            element.innerHTML = typeof DOMPurify !== 'undefined'
+                ? DOMPurify.sanitize(rendered)
+                : rendered;
+        });
 
         function appendMessage(sender, text, isError = false) {
             const msgs = document.getElementById('chatMessages');

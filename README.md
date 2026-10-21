@@ -1,4 +1,4 @@
-In this project, building a web application using Flask, which allows users to upload documents (PDF, TXT, DOCX) and generate multiple-choice questions (MCQs) based on the content of the uploaded file. Here's a detailed breakdown of what we are doing:
+In this project, building a web application using Flask, which allows users to upload documents (PDF, TXT, DOCX, or IPYNB) and generate multiple-choice questions (MCQs) based on the content of the uploaded file. Here's a detailed breakdown of what we are doing:
 
 ## Setup
 
@@ -145,7 +145,7 @@ For local development without Docker:
 
 The application now uses the France Student AI API for generating MCQs:
 
-1. User uploads a document (PDF, TXT, or DOCX)
+1. User uploads a document (PDF, TXT, DOCX, or IPYNB)
 2. The Flask app extracts text from the document
 3. It sends a prompt to the France Student AI API wrapper
 4. The wrapper authenticates with France Student and calls their AI service
@@ -198,13 +198,14 @@ Then open: `http://localhost:8000/`
 
 1. File Upload Handling
 Flask Web Application: Using Flask as the web framework to build the backend. <br>
-File Upload: Users can upload a document (PDF, TXT, or DOCX). The file is processed on the server side after it is uploaded. <br>
-File Type Check: In the allowed_file function, you check if the uploaded file has an extension of pdf, txt, or docx. This ensures that only valid file types are uploaded. <br>
+File Upload: Users can upload a document (PDF, TXT, DOCX, or IPYNB). Jupyter notebooks are converted from their Markdown/code cells and readable textual outputs before generation. The file is processed on the server side after it is uploaded. <br>
+File Type Check: In the allowed_file function, you check if the uploaded file has an extension of pdf, txt, docx, or ipynb. This ensures that only valid file types are uploaded. <br>
 2. Extracting Text from Uploaded Files <br>
 Extracting Text: After the user uploads a file, you use the extract_text_from_file function to extract the text from the file. This function handles different file types:
 PDF: You use the pdfplumber library to extract text from PDF files. <br>
 DOCX: For DOCX files, you use the python-docx library to extract the text from the document.
 TXT: For plain text files, you simply read the file and return its contents. <br>
+IPYNB: Jupyter notebooks are parsed as JSON and converted from their Markdown/code cells and readable textual outputs. Binary outputs such as images are excluded. <br>
 Text Extraction Workflow: Once the file is uploaded, the extracted text is passed to the MCQ generator function.
 3. Generating MCQs from the Extracted Text <br>
 Generative AI: You are leveraging Google's Gemini AI model (via google.generativeai) to generate MCQs from the extracted text. This is done in the Question_mcqs_generator function. <br>

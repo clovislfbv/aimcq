@@ -599,7 +599,7 @@ def stream_france_student_api(prompt, chat_id=None, username=None, password=None
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads/'
 app.config['RESULTS_FOLDER'] = 'results/'
-app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'txt', 'docx'}
+app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'txt', 'docx', 'ipynb'}
 IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'}
 MAX_CHAT_MESSAGE_CHARACTERS = 1_000_000
 MAX_CHAT_DOCUMENT_CHARACTERS = 800_000
@@ -816,6 +816,11 @@ def extract_text_from_file(file_path):
         with open(file_path, 'r', encoding='utf-8') as file:
             text = file.read()
         _log_text("Extracted TXT text", text or "")
+        return text
+    elif ext == 'ipynb':
+        with open(file_path, 'r', encoding='utf-8-sig') as file:
+            text = extract_jupyter_notebook_text(file.read(), os.path.basename(file_path))
+        _log_text("Extracted IPYNB text", text or "")
         return text
     return None
 
