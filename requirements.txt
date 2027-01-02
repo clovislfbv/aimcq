@@ -4,3 +4,4 @@ python-docx
 requests
 fpdf2
 gunicorn
+pillow>=13.1.0  # bumpr : version minimale corrigée (dépendance indirecte)

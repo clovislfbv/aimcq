@@ -6,9 +6,9 @@ import docx
 import csv
 from werkzeug.utils import secure_filename
 import requests
-from fpdf import FPDF  
+from fpdf import FPDF
 import json
-import time  
+import time
 import unicodedata
 import logging
 import threading
@@ -18,9 +18,11 @@ def ensure_app_directories():
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['RESULTS_FOLDER'], exist_ok=True)
 
+
 def get_france_student_api_url():
     """Get the France Student AI API URL from environment"""
     return os.environ.get("FRANCE_STUDENT_API_URL", "http://localhost:3000")
+
 
 def get_france_student_credentials():
     """Get France Student credentials from environment"""
@@ -91,7 +93,10 @@ PROVIDER_LOGOS = [
     ("grok", "https://unpkg.com/simple-icons@v11/icons/x.svg"),
     ("deepseek", DEEPSEEK_LOGO_URL),
     ("qwen", "https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg"),
-    ("france student", "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60"),
+    (
+        "france student",
+        "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
+    ),
 ]
 
 MODEL_LOGOS = [
@@ -154,7 +159,9 @@ def _extract_agent_logos(agent, provider):
             or agent.get("model_logo")
         )
 
-    provider_logo = str(provider_logo).strip() if provider_logo else _match_logo(provider_key, PROVIDER_LOGOS)
+    provider_logo = (
+        str(provider_logo).strip() if provider_logo else _match_logo(provider_key, PROVIDER_LOGOS)
+    )
     model_logo = str(model_logo).strip() if model_logo else _match_logo(agent_name, MODEL_LOGOS)
 
     return {
@@ -184,15 +191,17 @@ def _normalize_agents_payload(payload):
         if name and agent_id is not None:
             provider = _extract_agent_provider(agent)
             logos = _extract_agent_logos(agent, provider)
-            normalized_agents.append({
-                "id": str(agent_id),
-                "name": str(name),
-                "modelProvider": provider,
-                "isDefault": bool(agent.get("isDefault") or agent.get("is_default")),
-                "providerLogo": logos["providerLogo"],
-                "modelLogo": logos["modelLogo"],
-                "logo": logos["modelLogo"],
-            })
+            normalized_agents.append(
+                {
+                    "id": str(agent_id),
+                    "name": str(name),
+                    "modelProvider": provider,
+                    "isDefault": str(agent_id) == DEFAULT_LLM_ID,
+                    "providerLogo": logos["providerLogo"],
+                    "modelLogo": logos["modelLogo"],
+                    "logo": logos["modelLogo"],
+                }
+            )
 
     return sorted(
         normalized_agents,
@@ -203,17 +212,19 @@ def _normalize_agents_payload(payload):
     )
 
 
-DEFAULT_LLM_ID = "101"
-DEFAULT_MODEL_NAME = "gpt-5.5"
-DEFAULT_AGENTS = [{
-    "id": DEFAULT_LLM_ID,
-    "name": DEFAULT_MODEL_NAME,
-    "modelProvider": "France Student",
-    "isDefault": True,
-    "providerLogo": "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
-    "modelLogo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
-    "logo": "https://unpkg.com/simple-icons@v11/icons/openai.svg",
-}]
+DEFAULT_LLM_ID = "-2005"
+DEFAULT_MODEL_NAME = "Claude Sonnet 5.6"
+DEFAULT_AGENTS = [
+    {
+        "id": DEFAULT_LLM_ID,
+        "name": DEFAULT_MODEL_NAME,
+        "modelProvider": "France Student",
+        "isDefault": True,
+        "providerLogo": "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
+        "modelLogo": "https://unpkg.com/simple-icons@v11/icons/anthropic.svg",
+        "logo": "https://unpkg.com/simple-icons@v11/icons/anthropic.svg",
+    }
+]
 
 
 agents_cache_lock = threading.Lock()
@@ -234,7 +245,9 @@ logging.basicConfig(
 def _unicode_snapshot(value: str, limit: int = 240) -> str:
     text = value or ""
     sample = text[:limit]
-    escaped = sample.encode("unicode_escape", errors="backslashreplace").decode("ascii", errors="ignore")
+    escaped = sample.encode("unicode_escape", errors="backslashreplace").decode(
+        "ascii", errors="ignore"
+    )
     non_ascii = sorted({ch for ch in sample if ord(ch) > 127})
     if non_ascii:
         codepoints = ", ".join(f"{ch}=U+{ord(ch):04X}" for ch in non_ascii[:20])
@@ -274,21 +287,29 @@ def refresh_agents_cache():
 
         with agents_cache_lock:
             changed = _agents_signature(agents_cache["agents"]) != _agents_signature(agents)
-            agents_cache.update({
-                "agents": agents,
-                "last_updated": time.time(),
-                "is_refreshing": False,
-                "error": None,
-            })
-        logging.info("Cache des modèles %s (%d modèles)", "mis à jour" if changed else "inchangé", len(agents))
+            agents_cache.update(
+                {
+                    "agents": agents,
+                    "last_updated": time.time(),
+                    "is_refreshing": False,
+                    "error": None,
+                }
+            )
+        logging.info(
+            "Cache des modèles %s (%d modèles)",
+            "mis à jour" if changed else "inchangé",
+            len(agents),
+        )
         return agents
     except Exception as e:
         logging.error("Erreur lors du rafraîchissement du cache des modèles: %s", str(e))
         with agents_cache_lock:
-            agents_cache.update({
-                "is_refreshing": False,
-                "error": str(e),
-            })
+            agents_cache.update(
+                {
+                    "is_refreshing": False,
+                    "error": str(e),
+                }
+            )
             return agents_cache["agents"]
 
 
@@ -307,20 +328,28 @@ def refresh_agents_cache_async():
 
             with agents_cache_lock:
                 changed = _agents_signature(agents_cache["agents"]) != _agents_signature(agents)
-                agents_cache.update({
-                    "agents": agents,
-                    "last_updated": time.time(),
-                    "is_refreshing": False,
-                    "error": None,
-                })
-            logging.info("Cache des modèles %s en arrière-plan (%d modèles)", "mis à jour" if changed else "inchangé", len(agents))
+                agents_cache.update(
+                    {
+                        "agents": agents,
+                        "last_updated": time.time(),
+                        "is_refreshing": False,
+                        "error": None,
+                    }
+                )
+            logging.info(
+                "Cache des modèles %s en arrière-plan (%d modèles)",
+                "mis à jour" if changed else "inchangé",
+                len(agents),
+            )
         except Exception as e:
             logging.error("Erreur lors du préchargement des modèles: %s", str(e))
             with agents_cache_lock:
-                agents_cache.update({
-                    "is_refreshing": False,
-                    "error": str(e),
-                })
+                agents_cache.update(
+                    {
+                        "is_refreshing": False,
+                        "error": str(e),
+                    }
+                )
 
     threading.Thread(target=_refresh, daemon=True).start()
 
@@ -354,19 +383,22 @@ def _repair_mojibake(value: str) -> str:
 
     return text
 
-def call_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None, images=None):
+
+def call_france_student_api(
+    prompt, chat_id=None, username=None, password=None, llm_id=None, images=None
+):
     """Call the France Student AI API wrapper to generate content or chat, returns (response_text, chat_id)"""
     api_url = get_france_student_api_url()
     chat_endpoint = f"{api_url}/api/chat"
 
     _log_text("API prompt", prompt)
-    
+
     # Use provided credentials or fall back to environment variables
     if not username or not password:
         env_username, env_password = get_france_student_credentials()
         username = username or env_username
         password = password or env_password
-    
+
     payload = {
         "message": prompt,
         "newChat": chat_id is None,
@@ -376,16 +408,21 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
     if chat_id:
         payload["chatId"] = chat_id
         payload["newChat"] = False
-    
+
     # Only include credentials if provided
     if username:
         payload["username"] = username
     if password:
         payload["password"] = password
-    
+
     try:
         api_start = time.time()
-        logging.info("API request starting (endpoint=%s, chat_id=%s, llmId=%s)", chat_endpoint, chat_id, payload.get("llmId"))
+        logging.info(
+            "API request starting (endpoint=%s, chat_id=%s, llmId=%s)",
+            chat_endpoint,
+            chat_id,
+            payload.get("llmId"),
+        )
         response = requests.post(chat_endpoint, json=payload, stream=True, timeout=300)
         api_elapsed = time.time() - api_start
         logging.info("API request completed in %.2f seconds", api_elapsed)
@@ -416,7 +453,7 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
                 continue
 
             if line.startswith("data:"):
-                data_part = line[len("data:"):].strip()
+                data_part = line[len("data:") :].strip()
             else:
                 data_part = line
 
@@ -446,21 +483,14 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
                         ret_chat_id = parsed["message"]["chatId"]
 
                 if not candidate and "response" in parsed and isinstance(parsed["response"], dict):
-                    candidate = (
-                        parsed["response"].get("content")
-                        or parsed["response"].get("text")
-                    )
+                    candidate = parsed["response"].get("content") or parsed["response"].get("text")
                     if "chat_id" in parsed["response"]:
                         ret_chat_id = parsed["response"]["chat_id"]
                     elif "chatId" in parsed["response"]:
                         ret_chat_id = parsed["response"]["chatId"]
 
                 if not candidate:
-                    candidate = (
-                        parsed.get("content")
-                        or parsed.get("result")
-                        or parsed.get("text")
-                    )
+                    candidate = parsed.get("content") or parsed.get("result") or parsed.get("text")
 
                 if not candidate and "choices" in parsed and isinstance(parsed["choices"], list):
                     parts = []
@@ -469,14 +499,10 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
                             continue
                         if "delta" in c and isinstance(c["delta"], dict):
                             parts.append(
-                                c["delta"].get("content", "")
-                                or c["delta"].get("text", "")
+                                c["delta"].get("content", "") or c["delta"].get("text", "")
                             )
                         else:
-                            parts.append(
-                                c.get("text", "")
-                                or c.get("content", "")
-                            )
+                            parts.append(c.get("text", "") or c.get("content", ""))
                     candidate = "".join(p for p in parts if p)
 
             elif isinstance(parsed, str):
@@ -515,18 +541,12 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
                             ret_chat_id = j["message"]["chatId"]
 
                     if not full_response and "response" in j and isinstance(j["response"], dict):
-                        full_response = (
-                            j["response"].get("content")
-                            or j["response"].get("text")
-                        )
+                        full_response = j["response"].get("content") or j["response"].get("text")
                         if "chat_id" in j["response"]:
                             ret_chat_id = j["response"]["chat_id"]
 
                     full_response = (
-                        full_response
-                        or j.get("content")
-                        or j.get("result")
-                        or j.get("text")
+                        full_response or j.get("content") or j.get("result") or j.get("text")
                     )
             except Exception:
                 if text_body and text_body.strip():
@@ -543,7 +563,9 @@ def call_france_student_api(prompt, chat_id=None, username=None, password=None, 
     return full_response, ret_chat_id
 
 
-def stream_france_student_api(prompt, chat_id=None, username=None, password=None, llm_id=None, images=None):
+def stream_france_student_api(
+    prompt, chat_id=None, username=None, password=None, llm_id=None, images=None
+):
     """Return the wrapper's Server-Sent Events without buffering the response."""
     model_id = llm_id or DEFAULT_LLM_ID
     payload = {
@@ -569,8 +591,11 @@ def stream_france_student_api(prompt, chat_id=None, username=None, password=None
 
     try:
         upstream = requests.post(
-            f"{get_france_student_api_url()}/api/chat", json=payload, stream=True,
-            timeout=(15, 300), headers={"Accept": "text/event-stream"},
+            f"{get_france_student_api_url()}/api/chat",
+            json=payload,
+            stream=True,
+            timeout=(15, 300),
+            headers={"Accept": "text/event-stream"},
         )
     except requests.RequestException as error:
         raise RuntimeError(f"HTTP request to France Student API failed: {error}") from error
@@ -591,7 +616,8 @@ def stream_france_student_api(prompt, chat_id=None, username=None, password=None
             upstream.close()
 
     return Response(
-        stream_with_context(generate()), content_type="text/event-stream; charset=utf-8",
+        stream_with_context(generate()),
+        content_type="text/event-stream; charset=utf-8",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
 
@@ -608,8 +634,11 @@ MAX_CHAT_DOCUMENT_CHARACTERS = 800_000
 # then render immediately with the latest known list instead of waiting on IA auth.
 refresh_agents_cache_async()
 
+
 def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
+    return (
+        '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
+    )
 
 
 def is_image_upload(uploaded_file):
@@ -618,6 +647,7 @@ def is_image_upload(uploaded_file):
     extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ""
     mimetype = (uploaded_file.mimetype or "").lower()
     return mimetype.startswith("image/") or extension in IMAGE_EXTENSIONS
+
 
 def unique_upload_path(filename):
     """Return a non-colliding upload path while keeping a readable filename."""
@@ -630,6 +660,7 @@ def unique_upload_path(filename):
         counter += 1
 
     return candidate, os.path.join(app.config['UPLOAD_FOLDER'], candidate)
+
 
 def combine_uploaded_file_texts(uploaded_files):
     """Save uploaded files and return combined extracted text plus saved filenames."""
@@ -676,7 +707,9 @@ def extract_chat_document_text(uploaded_file):
             content = file.read()
 
         if b'\x00' in content:
-            raise ValueError(f"Le fichier n'est pas un fichier texte lisible : {uploaded_file.filename}")
+            raise ValueError(
+                f"Le fichier n'est pas un fichier texte lisible : {uploaded_file.filename}"
+            )
 
         try:
             # utf-8-sig also removes a possible UTF-8 BOM, common in exported files.
@@ -779,7 +812,7 @@ def truncate_chat_document_text(text, limit=MAX_CHAT_DOCUMENT_CHARACTERS):
         return text
 
     marker = "\n\n[Contexte du document tronqué pour respecter la limite de l'API.]"
-    return text[:limit - len(marker)] + marker
+    return text[: limit - len(marker)] + marker
 
 
 def extract_text_from_saved_files(filenames):
@@ -799,6 +832,7 @@ def extract_text_from_saved_files(filenames):
             )
 
     return "\n\n".join(combined_sections)
+
 
 def extract_text_from_file(file_path):
     ext = file_path.rsplit('.', 1)[1].lower()
@@ -823,6 +857,7 @@ def extract_text_from_file(file_path):
         _log_text("Extracted IPYNB text", text or "")
         return text
     return None
+
 
 def Question_mcqs_generator(
     input_text,
@@ -952,20 +987,24 @@ def parse_mcqs(mcqs_text: str) -> list[dict]:
             _log_text("Parsed question", q_text)
             for option in options:
                 _log_text(f"Parsed option {option['key']}", option["text"])
-            questions.append({
-                "question": q_text,
-                "options": options,
-                "correct": correct_key,
-                "justification": justification,
-            })
+            questions.append(
+                {
+                    "question": q_text,
+                    "options": options,
+                    "correct": correct_key,
+                    "justification": justification,
+                }
+            )
 
     return questions
+
 
 def save_mcqs_to_file(mcqs, filename):
     results_path = os.path.join(app.config['RESULTS_FOLDER'], filename)
     with open(results_path, 'w', encoding='utf-8') as f:
         f.write(mcqs)
     return results_path
+
 
 def create_pdf(mcqs, filename):
     def _normalize_pdf_text(value: str) -> str:
@@ -1015,6 +1054,7 @@ def create_pdf(mcqs, filename):
     pdf.output(pdf_path)
     return pdf_path
 
+
 @app.route('/')
 def index():
     agents_state = get_cached_agents_state()
@@ -1050,11 +1090,13 @@ def upload_chat_file():
         document_markdown = truncate_chat_document_text(
             f"## Document joint : {document_name}\n\n{document_text}"
         )
-        return jsonify({
-            "kind": "document",
-            "name": uploaded_file.filename,
-            "document_markdown": document_markdown,
-        })
+        return jsonify(
+            {
+                "kind": "document",
+                "name": uploaded_file.filename,
+                "document_markdown": document_markdown,
+            }
+        )
 
     try:
         api_response = requests.post(
@@ -1074,12 +1116,18 @@ def upload_chat_file():
         try:
             payload = api_response.json()
         except ValueError:
-            return jsonify({"error": "Le service distant a renvoyé une réponse d'upload invalide"}), 502
+            return (
+                jsonify({"error": "Le service distant a renvoyé une réponse d'upload invalide"}),
+                502,
+            )
 
         image_uuid = payload.get("uuid") if isinstance(payload, dict) else None
         if not image_uuid:
             logging.error("Image upload response has no uuid: %s", payload)
-            return jsonify({"error": "Le service distant n'a pas renvoyé l'identifiant de l'image"}), 502
+            return (
+                jsonify({"error": "Le service distant n'a pas renvoyé l'identifiant de l'image"}),
+                502,
+            )
 
         return jsonify({"kind": "image", "image": str(image_uuid), "name": uploaded_file.filename})
     except requests.RequestException as error:
@@ -1145,8 +1193,10 @@ def chat_message():
 
         if "text/event-stream" in request.headers.get("Accept", ""):
             return stream_france_student_api(
-                message, chat_id=data.get("chat_id") or None,
-                llm_id=data.get("llmId") or DEFAULT_LLM_ID, images=data.get("images") or [],
+                message,
+                chat_id=data.get("chat_id") or None,
+                llm_id=data.get("llmId") or DEFAULT_LLM_ID,
+                images=data.get("images") or [],
             )
 
         response_text, chat_id = call_france_student_api(
@@ -1176,6 +1226,7 @@ def getagents():
     state = get_cached_agents_state()
     status_code = 200 if state["agents"] else 500
     return jsonify(state), status_code
+
 
 @app.route('/generate', methods=['POST'])
 def generate_mcqs():
@@ -1248,31 +1299,32 @@ def generate_mcqs():
         llm_name=llm_name,
     )
 
+
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
     if not data:
         return {"error": "Invalid request payload"}, 400
-    
+
     user_message = data.get("message")
     filename = data.get("filename")
     filenames = data.get("filenames") or ([filename] if filename else [])
     chat_id = data.get("chat_id")
     llm_id = data.get("llmId") or data.get("llm_id") or DEFAULT_LLM_ID
-    
+
     if not user_message:
         return {"error": "Message is required"}, 400
-        
+
     if not filenames:
         return {"error": "At least one filename is required to reference the document context"}, 400
-        
+
     try:
         # If it's a new chat, extract text and prefix the prompt
         if not chat_id:
             text = extract_text_from_saved_files(filenames)
             if not text:
                 return {"error": "Could not extract text from the document(s)"}, 400
-            
+
             # Formulate initial prompt with document context
             prompt = (
                 "Vous êtes un assistant IA pédagogique et d'apprentissage expert. "
@@ -1288,21 +1340,20 @@ def chat():
         else:
             # For continuing chats, just pass the user's message directly as the API manages history
             prompt = user_message
-            
+
         response_text, new_chat_id = call_france_student_api(prompt, chat_id=chat_id, llm_id=llm_id)
-        
-        return {
-            "response": response_text,
-            "chat_id": new_chat_id
-        }
+
+        return {"response": response_text, "chat_id": new_chat_id}
     except Exception as e:
         logging.error("Error in chat route: %s", str(e))
         return {"error": f"Failed to get AI response: {str(e)}"}, 500
+
 
 @app.route('/download/<filename>')
 def download_file(filename):
     file_path = os.path.join(app.config['RESULTS_FOLDER'], filename)
     return send_file(file_path, as_attachment=True)
+
 
 if __name__ == "__main__":
     ensure_app_directories()

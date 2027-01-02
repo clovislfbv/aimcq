@@ -1,1258 +1,1387 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QCM & Assistant IA - Résultats</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-hover: #4f46e5;
-            --primary-light: #e0e7ff;
-            --accent: #10b981;
-            --accent-hover: #059669;
-            --accent-light: #d1fae5;
-            --danger: #ef4444;
-            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
-            --card-bg: rgba(255, 255, 255, 0.9);
-            --border: rgba(226, 232, 240, 0.8);
-            --text-primary: #1e293b;
-            --text-secondary: #64748b;
-            --shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
-            --shadow-hover: 0 15px 35px rgba(99, 102, 241, 0.1);
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: 'Outfit', sans-serif;
-            background: var(--bg-gradient);
-            color: var(--text-primary);
-            min-height: 100vh;
-            padding: 30px 20px;
-        }
-
-        header {
-            max-width: 1400px;
-            margin: 0 auto 30px auto;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-        }
-
-        .header-title h1 {
-            font-size: 28px;
-            font-weight: 700;
-            background: linear-gradient(to right, #4f46e5, #818cf8);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .header-title p {
-            font-size: 14px;
-            color: var(--text-secondary);
-            margin-top: 4px;
-        }
-
-        .header-actions {
-            display: flex;
-            gap: 10px;
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 10px 20px;
-            border-radius: 10px;
-            font-weight: 600;
-            font-size: 14px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            text-decoration: none;
-            border: none;
-        }
-
-        .btn-outline {
-            background: white;
-            color: var(--text-primary);
-            border: 1px solid var(--border);
-        }
-
-        .btn-outline:hover {
-            background: #f8fafc;
-            border-color: #cbd5e1;
-        }
-
-        .btn-primary {
-            background: var(--primary);
-            color: white;
-        }
-
-        .btn-primary:hover {
-            background: var(--primary-hover);
-            transform: translateY(-1px);
-        }
-
-        .btn-accent {
-            background: var(--accent);
-            color: white;
-        }
-
-        .btn-accent:hover {
-            background: var(--accent-hover);
-            transform: translateY(-1px);
-        }
-
-        /* Mobile Tab Switcher */
-        .tabs {
-            display: none;
-            width: 100%;
-            background: white;
-            padding: 5px;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            margin-bottom: 20px;
-        }
-
-        .tab-btn {
-            flex: 1;
-            padding: 12px;
-            border: none;
-            background: transparent;
-            font-family: 'Outfit', sans-serif;
-            font-size: 15px;
-            font-weight: 600;
-            color: var(--text-secondary);
-            cursor: pointer;
-            border-radius: 8px;
-            transition: all 0.2s ease;
-        }
-
-        .tab-btn.active {
-            background: var(--primary-light);
-            color: var(--primary);
-        }
-
-        /* Dashboard Grid Layout */
-        .dashboard-grid {
-            max-width: 1400px;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1.2fr 1fr;
-            gap: 30px;
-            align-items: start;
-        }
-
-        /* Panel Container */
-        .panel {
-            background: var(--card-bg);
-            border-radius: 16px;
-            border: 1px solid var(--border);
-            box-shadow: var(--shadow);
-            padding: 30px;
-            backdrop-filter: blur(10px);
-        }
-
-        .panel-title {
-            font-size: 20px;
-            font-weight: 700;
-            margin-bottom: 25px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            color: var(--text-primary);
-        }
-
-        /* MCQ styling */
-        .mcq-container {
-            display: flex;
-            flex-direction: column;
-            gap: 25px;
-        }
-
-        .mcq {
-            background: white;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-            padding: 20px;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
-            transition: all 0.3s ease;
-        }
-
-        .mcq:hover {
-            box-shadow: var(--shadow-hover);
-            border-color: rgba(99, 102, 241, 0.2);
-            transform: translateY(-2px);
-        }
-
-        .question {
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text-primary);
-            line-height: 1.5;
-            margin-bottom: 18px;
-        }
-
-        .markdown-content p {
-            margin: 0 0 8px;
-        }
-
-        .markdown-content p:last-child {
-            margin-bottom: 0;
-        }
-
-        .markdown-content ul,
-        .markdown-content ol {
-            margin: 6px 0;
-            padding-left: 22px;
-        }
-
-        .markdown-content code {
-            padding: 2px 5px;
-            border-radius: 4px;
-            background: #e2e8f0;
-        }
-
-        .markdown-content pre {
-            overflow-x: auto;
-            margin: 8px 0;
-            padding: 8px;
-            border-radius: 6px;
-            background: #e2e8f0;
-        }
-
-        .options {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            margin-bottom: 15px;
-        }
-
-        .option {
-            font-family: 'Inter', sans-serif;
-            text-align: left;
-            padding: 12px 16px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            font-size: 14px;
-            color: var(--text-primary);
-            cursor: pointer;
-            transition: all 0.2s ease;
-            width: 100%;
-        }
-
-        .option:hover {
-            background: #f1f5f9;
-            border-color: #cbd5e1;
-            transform: translateX(2px);
-        }
-
-        .option.selected {
-            background: var(--primary-light);
-            border-color: var(--primary);
-            color: var(--primary);
-            font-weight: 600;
-        }
-
-        .option.correct-choice {
-            background: var(--accent-light);
-            border-color: var(--accent);
-            color: var(--accent);
-            font-weight: 600;
-        }
-
-        .option.wrong-choice {
-            background: #fee2e2;
-            border-color: var(--danger);
-            color: var(--danger);
-            font-weight: 600;
-        }
-
-        .view-answer-btn {
-            font-family: 'Outfit', sans-serif;
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--primary);
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            transition: color 0.2s;
-            margin-top: 10px;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .view-answer-btn:hover {
-            color: var(--primary-hover);
-            text-decoration: underline;
-        }
-
-        .correct-answer {
-            margin-top: 12px;
-            padding: 12px;
-            background: var(--accent-light);
-            border-radius: 8px;
-            font-size: 14px;
-            color: var(--accent-hover);
-            font-weight: 600;
-            display: none;
-            animation: fadeIn 0.3s ease;
-        }
-
-        .justification {
-            display: block;
-            margin-top: 6px;
-            color: var(--text-secondary);
-            font-size: 13px;
-            font-weight: 400;
-            line-height: 1.5;
-        }
-
-        .result-line {
-            margin-top: 12px;
-            font-size: 14px;
-            font-weight: 600;
-            display: none;
-            padding: 8px 12px;
-            border-radius: 8px;
-            animation: fadeIn 0.3s ease;
-        }
-
-        .result-line.correct {
-            background: var(--accent-light);
-            color: var(--accent-hover);
-        }
-
-        .result-line.wrong {
-            background: #fee2e2;
-            color: var(--danger);
-        }
-
-        .finish-btn {
-            width: 100%;
-            padding: 14px;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 10px;
-            cursor: pointer;
-            font-size: 16px;
-            font-weight: 600;
-            transition: all 0.2s ease;
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
-            margin-top: 15px;
-        }
-
-        .finish-btn:hover {
-            background: var(--primary-hover);
-            transform: translateY(-1px);
-            box-shadow: 0 6px 16px rgba(99, 102, 241, 0.3);
-        }
-
-        .finish-btn:disabled {
-            background: #cbd5e1;
-            color: #94a3b8;
-            cursor: not-allowed;
-            box-shadow: none;
-            transform: none;
-        }
-
-        .score-box {
-            margin-bottom: 25px;
-            padding: 20px;
-            background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
-            border: 1px solid #a5b4fc;
-            border-radius: 12px;
-            display: none;
-            font-weight: 700;
-            font-size: 18px;
-            color: var(--primary-hover);
-            text-align: center;
-            animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        /* Document Chat Styling */
-        .chat-panel {
-            display: flex;
-            flex-direction: column;
-            height: 650px;
-            max-height: calc(100vh - 90px);
-            min-height: 400px;
-            overflow: hidden;
-            position: sticky;
-            top: 30px;
-            align-self: start;
-        }
-
-        .chat-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 15px;
-            margin-bottom: 15px;
-        }
-
-        .chat-status {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--accent);
-            background: var(--accent-light);
-            padding: 4px 10px;
-            border-radius: 20px;
-        }
-
-        .chat-status::before {
-            content: '';
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--accent);
-            animation: pulse 1.5s infinite;
-        }
-
-        .chat-messages {
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
-            margin-bottom: 15px;
-            min-height: 0;
-            flex: 1;
-            overflow-y: auto;
-            padding-right: 6px;
-            scrollbar-width: thin;
-            scrollbar-color: #cbd5e1 transparent;
-        }
-
-        .chat-messages::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        .chat-messages::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 999px;
-        }
-
-        .chat-bubble {
-            max-width: 80%;
-            padding: 12px 16px;
-            border-radius: 14px;
-            font-size: 14px;
-            line-height: 1.5;
-            font-family: 'Inter', sans-serif;
-            animation: messagePop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-
-        /* Markdown formatting inside chat bubbles */
-        .chat-bubble p {
-            margin-bottom: 8px;
-        }
-        .chat-bubble p:last-child {
-            margin-bottom: 0;
-        }
-        .chat-bubble ul, .chat-bubble ol {
-            margin-bottom: 8px;
-            padding-left: 20px;
-        }
-        .chat-bubble ul {
-            list-style-type: disc;
-        }
-        .chat-bubble ol {
-            list-style-type: decimal;
-        }
-        .chat-bubble li {
-            margin-bottom: 4px;
-        }
-        .chat-bubble li:last-child {
-            margin-bottom: 0;
-        }
-        .chat-bubble code {
-            font-family: 'Courier New', Courier, monospace;
-            background: rgba(0, 0, 0, 0.06);
-            padding: 2px 4px;
-            border-radius: 4px;
-            font-size: 0.9em;
-        }
-        .chat-bubble.user code {
-            background: rgba(255, 255, 255, 0.2);
-        }
-        .chat-bubble pre {
-            background: rgba(0, 0, 0, 0.04);
-            padding: 10px;
-            border-radius: 8px;
-            overflow-x: auto;
-            margin-bottom: 8px;
-        }
-        .chat-bubble.user pre {
-            background: rgba(255, 255, 255, 0.15);
-        }
-        .chat-bubble pre code {
-            background: transparent;
-            padding: 0;
-            border-radius: 0;
-            font-size: 0.9em;
-            display: block;
-        }
-        .chat-bubble.user pre code {
-            color: white;
-        }
-        .chat-bubble h1, .chat-bubble h2, .chat-bubble h3, .chat-bubble h4 {
-            margin-top: 12px;
-            margin-bottom: 6px;
-            font-weight: 600;
-        }
-        .chat-bubble h1 { font-size: 1.3em; }
-        .chat-bubble h2 { font-size: 1.2em; }
-        .chat-bubble h3 { font-size: 1.1em; }
-        .chat-bubble strong {
-            font-weight: 700;
-        }
-        .chat-bubble blockquote {
-            border-left: 3px solid rgba(0, 0, 0, 0.2);
-            padding-left: 10px;
-            margin-left: 0;
-            color: var(--text-secondary);
-            font-style: italic;
-            margin-bottom: 8px;
-        }
-        .chat-bubble.user blockquote {
-            border-left-color: rgba(255, 255, 255, 0.4);
-            color: rgba(255, 255, 255, 0.8);
-        }
-        .chat-bubble table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 10px;
-            font-size: 13px;
-        }
-        .chat-bubble th, .chat-bubble td {
-            border: 1px solid var(--border);
-            padding: 6px 10px;
-            text-align: left;
-        }
-        .chat-bubble th {
-            background: rgba(0, 0, 0, 0.04);
-            font-weight: 600;
-        }
-        .chat-bubble.user th {
-            background: rgba(255, 255, 255, 0.15);
-        }
-        .chat-bubble .katex {
-            font-size: 1.05em;
-        }
-        .chat-bubble .katex-display {
-            margin: 10px 0;
-            overflow-x: auto;
-            overflow-y: hidden;
-        }
-        .chat-bubble.user .katex {
-            color: white;
-        }
-        .chat-bubble.user .katex .mord,
-        .chat-bubble.user .katex .mop,
-        .chat-bubble.user .katex .mbin,
-        .chat-bubble.user .katex .mrel,
-        .chat-bubble.user .katex .mopen,
-        .chat-bubble.user .katex .mclose,
-        .chat-bubble.user .katex .mpunct,
-        .chat-bubble.user .katex .minner {
-            color: white;
-        }
-
-        .chat-bubble.assistant {
-            background: #f1f5f9;
-            color: var(--text-primary);
-            align-self: flex-start;
-            border-bottom-left-radius: 4px;
-        }
-
-        .chat-bubble.user {
-            background: var(--primary);
-            color: white;
-            align-self: flex-end;
-            border-bottom-right-radius: 4px;
-        }
-
-        .chat-bubble.error {
-            background: #fee2e2;
-            color: var(--danger);
-            align-self: center;
-            font-weight: 600;
-            border-radius: 10px;
-        }
-
-        /* Typing indicator */
-        .typing-indicator {
-            display: none;
-            align-self: flex-start;
-            background: #f1f5f9;
-            padding: 12px 18px;
-            border-radius: 14px;
-            border-bottom-left-radius: 4px;
-            margin-bottom: 5px;
-        }
-
-        .typing-dots {
-            display: flex;
-            gap: 4px;
-            align-items: center;
-            height: 10px;
-        }
-
-        .typing-dot {
-            width: 6px;
-            height: 6px;
-            background: var(--text-secondary);
-            border-radius: 50%;
-            animation: typingDot 1.4s infinite ease-in-out both;
-        }
-
-        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
-        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
-
-        /* Suggestion chips */
-        .chat-suggestions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 12px;
-        }
-
-        .suggestion-chip {
-            background: white;
-            border: 1px solid var(--border);
-            color: var(--text-secondary);
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .suggestion-chip:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-            background: var(--primary-light);
-            transform: translateY(-1px);
-        }
-
-        /* Chat Form */
-        .chat-input-container {
-            display: flex;
-            gap: 10px;
-            background: white;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 8px 12px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
-            transition: border-color 0.2s;
-        }
-
-        .chat-input-container:focus-within {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
-        }
-
-        .chat-input {
-            flex: 1;
-            border: none;
-            outline: none;
-            resize: none;
-            font-family: 'Outfit', sans-serif;
-            font-size: 14px;
-            padding: 8px 0;
-            max-height: 100px;
-            background: transparent;
-        }
-
-        .chat-send-btn {
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            width: 38px;
-            height: 38px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: background 0.2s, transform 0.2s;
-            align-self: flex-end;
-        }
-
-        .chat-send-btn:hover {
-            background: var(--primary-hover);
-            transform: scale(1.05);
-        }
-
-        .chat-send-btn svg {
-            width: 18px;
-            height: 18px;
-            fill: currentColor;
-        }
-
-        /* Animations */
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(5px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        @keyframes slideDown {
-            from { opacity: 0; transform: translateY(-10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        @keyframes pulse {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-
-        @keyframes messagePop {
-            from { opacity: 0; transform: scale(0.9) translateY(10px); }
-            to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-
-        @keyframes typingDot {
-            0%, 80%, 100% { transform: scale(0); }
-            40% { transform: scale(1); }
-        }
-
-        /* Responsive */
-        @media (max-width: 1024px) {
-            .dashboard-grid {
-                grid-template-columns: 1fr;
-                gap: 20px;
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>QCM & Assistant IA - Résultats</title>
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+        <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+        <style>
+            :root {
+                --primary: #6366f1;
+                --primary-hover: #4f46e5;
+                --primary-light: #e0e7ff;
+                --accent: #10b981;
+                --accent-hover: #059669;
+                --accent-light: #d1fae5;
+                --danger: #ef4444;
+                --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+                --card-bg: rgba(255, 255, 255, 0.9);
+                --border: rgba(226, 232, 240, 0.8);
+                --text-primary: #1e293b;
+                --text-secondary: #64748b;
+                --shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+                --shadow-hover: 0 15px 35px rgba(99, 102, 241, 0.1);
             }
 
-            .tabs {
-                display: flex;
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
             }
 
-            .pane {
-                display: none;
-            }
-
-            .pane.active {
-                display: block;
-            }
-
-            .chat-panel {
-                height: 650px;
-                max-height: calc(100vh - 180px);
-                min-height: 350px;
-                position: static;
-            }
-
-            .pane.chat-panel.active {
-                display: flex;
-            }
-        }
-
-        @media (max-width: 768px) {
             body {
-                padding: 15px 10px;
+                font-family: "Outfit", sans-serif;
+                background: var(--bg-gradient);
+                color: var(--text-primary);
+                min-height: 100vh;
+                padding: 30px 20px;
             }
 
             header {
-                flex-direction: column;
-                align-items: stretch;
-                margin-bottom: 20px;
+                max-width: 1400px;
+                margin: 0 auto 30px auto;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                flex-wrap: wrap;
                 gap: 15px;
             }
 
-            .header-title {
-                text-align: center;
+            .header-title h1 {
+                font-size: 28px;
+                font-weight: 700;
+                background: linear-gradient(to right, #4f46e5, #818cf8);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }
+
+            .header-title p {
+                font-size: 14px;
+                color: var(--text-secondary);
+                margin-top: 4px;
             }
 
             .header-actions {
                 display: flex;
-                flex-direction: column;
-                width: 100%;
-                gap: 8px;
+                gap: 10px;
             }
 
-            .header-actions .btn {
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 10px 20px;
+                border-radius: 10px;
+                font-weight: 600;
+                font-size: 14px;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                text-decoration: none;
+                border: none;
+            }
+
+            .btn-outline {
+                background: white;
+                color: var(--text-primary);
+                border: 1px solid var(--border);
+            }
+
+            .btn-outline:hover {
+                background: #f8fafc;
+                border-color: #cbd5e1;
+            }
+
+            .btn-primary {
+                background: var(--primary);
+                color: white;
+            }
+
+            .btn-primary:hover {
+                background: var(--primary-hover);
+                transform: translateY(-1px);
+            }
+
+            .btn-accent {
+                background: var(--accent);
+                color: white;
+            }
+
+            .btn-accent:hover {
+                background: var(--accent-hover);
+                transform: translateY(-1px);
+            }
+
+            /* Mobile Tab Switcher */
+            .tabs {
+                display: none;
                 width: 100%;
+                background: white;
+                padding: 5px;
+                border-radius: 12px;
+                border: 1px solid var(--border);
+                margin-bottom: 20px;
+            }
+
+            .tab-btn {
+                flex: 1;
                 padding: 12px;
+                border: none;
+                background: transparent;
+                font-family: "Outfit", sans-serif;
+                font-size: 15px;
+                font-weight: 600;
+                color: var(--text-secondary);
+                cursor: pointer;
+                border-radius: 8px;
+                transition: all 0.2s ease;
             }
 
+            .tab-btn.active {
+                background: var(--primary-light);
+                color: var(--primary);
+            }
+
+            /* Dashboard Grid Layout */
+            .dashboard-grid {
+                max-width: 1400px;
+                margin: 0 auto;
+                display: grid;
+                grid-template-columns: 1.2fr 1fr;
+                gap: 30px;
+                align-items: start;
+            }
+
+            /* Panel Container */
             .panel {
-                padding: 20px 15px;
+                background: var(--card-bg);
+                border-radius: 16px;
+                border: 1px solid var(--border);
+                box-shadow: var(--shadow);
+                padding: 30px;
+                backdrop-filter: blur(10px);
+            }
+
+            .panel-title {
+                font-size: 20px;
+                font-weight: 700;
+                margin-bottom: 25px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                color: var(--text-primary);
+            }
+
+            /* MCQ styling */
+            .mcq-container {
+                display: flex;
+                flex-direction: column;
+                gap: 25px;
+            }
+
+            .mcq {
+                background: white;
+                border-radius: 12px;
+                border: 1px solid var(--border);
+                padding: 20px;
+                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
+                transition: all 0.3s ease;
+            }
+
+            .mcq:hover {
+                box-shadow: var(--shadow-hover);
+                border-color: rgba(99, 102, 241, 0.2);
+                transform: translateY(-2px);
+            }
+
+            .question {
+                font-size: 16px;
+                font-weight: 600;
+                color: var(--text-primary);
+                line-height: 1.5;
+                margin-bottom: 18px;
+            }
+
+            .markdown-content p {
+                margin: 0 0 8px;
+            }
+
+            .markdown-content p:last-child {
+                margin-bottom: 0;
+            }
+
+            .markdown-content ul,
+            .markdown-content ol {
+                margin: 6px 0;
+                padding-left: 22px;
+            }
+
+            .markdown-content code {
+                padding: 2px 5px;
+                border-radius: 4px;
+                background: #e2e8f0;
+            }
+
+            .markdown-content pre {
+                overflow-x: auto;
+                margin: 8px 0;
+                padding: 8px;
+                border-radius: 6px;
+                background: #e2e8f0;
+            }
+
+            .options {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                margin-bottom: 15px;
+            }
+
+            .option {
+                font-family: "Inter", sans-serif;
+                text-align: left;
+                padding: 12px 16px;
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                font-size: 14px;
+                color: var(--text-primary);
+                cursor: pointer;
+                transition: all 0.2s ease;
+                width: 100%;
+            }
+
+            .option:hover {
+                background: #f1f5f9;
+                border-color: #cbd5e1;
+                transform: translateX(2px);
+            }
+
+            .option.selected {
+                background: var(--primary-light);
+                border-color: var(--primary);
+                color: var(--primary);
+                font-weight: 600;
+            }
+
+            .option.correct-choice {
+                background: var(--accent-light);
+                border-color: var(--accent);
+                color: var(--accent);
+                font-weight: 600;
+            }
+
+            .option.wrong-choice {
+                background: #fee2e2;
+                border-color: var(--danger);
+                color: var(--danger);
+                font-weight: 600;
+            }
+
+            .view-answer-btn {
+                font-family: "Outfit", sans-serif;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--primary);
+                background: transparent;
+                border: none;
+                cursor: pointer;
+                transition: color 0.2s;
+                margin-top: 10px;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+            }
+
+            .view-answer-btn:hover {
+                color: var(--primary-hover);
+                text-decoration: underline;
+            }
+
+            .correct-answer {
+                margin-top: 12px;
+                padding: 12px;
+                background: var(--accent-light);
+                border-radius: 8px;
+                font-size: 14px;
+                color: var(--accent-hover);
+                font-weight: 600;
+                display: none;
+                animation: fadeIn 0.3s ease;
+            }
+
+            .justification {
+                display: block;
+                margin-top: 6px;
+                color: var(--text-secondary);
+                font-size: 13px;
+                font-weight: 400;
+                line-height: 1.5;
+            }
+
+            .result-line {
+                margin-top: 12px;
+                font-size: 14px;
+                font-weight: 600;
+                display: none;
+                padding: 8px 12px;
+                border-radius: 8px;
+                animation: fadeIn 0.3s ease;
+            }
+
+            .result-line.correct {
+                background: var(--accent-light);
+                color: var(--accent-hover);
+            }
+
+            .result-line.wrong {
+                background: #fee2e2;
+                color: var(--danger);
+            }
+
+            .finish-btn {
+                width: 100%;
+                padding: 14px;
+                background: var(--primary);
+                color: white;
+                border: none;
+                border-radius: 10px;
+                cursor: pointer;
+                font-size: 16px;
+                font-weight: 600;
+                transition: all 0.2s ease;
+                box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+                margin-top: 15px;
+            }
+
+            .finish-btn:hover {
+                background: var(--primary-hover);
+                transform: translateY(-1px);
+                box-shadow: 0 6px 16px rgba(99, 102, 241, 0.3);
+            }
+
+            .finish-btn:disabled {
+                background: #cbd5e1;
+                color: #94a3b8;
+                cursor: not-allowed;
+                box-shadow: none;
+                transform: none;
+            }
+
+            .score-box {
+                margin-bottom: 25px;
+                padding: 20px;
+                background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+                border: 1px solid #a5b4fc;
+                border-radius: 12px;
+                display: none;
+                font-weight: 700;
+                font-size: 18px;
+                color: var(--primary-hover);
+                text-align: center;
+                animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+
+            /* Document Chat Styling */
+            .chat-panel {
+                display: flex;
+                flex-direction: column;
+                height: 650px;
+                max-height: calc(100vh - 90px);
+                min-height: 400px;
+                overflow: hidden;
+                position: sticky;
+                top: 30px;
+                align-self: start;
+            }
+
+            .chat-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                border-bottom: 1px solid var(--border);
+                padding-bottom: 15px;
+                margin-bottom: 15px;
+            }
+
+            .chat-status {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--accent);
+                background: var(--accent-light);
+                padding: 4px 10px;
+                border-radius: 20px;
+            }
+
+            .chat-status::before {
+                content: "";
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: var(--accent);
+                animation: pulse 1.5s infinite;
+            }
+
+            .chat-messages {
+                display: flex;
+                flex-direction: column;
+                gap: 15px;
+                margin-bottom: 15px;
+                min-height: 0;
+                flex: 1;
+                overflow-y: auto;
+                padding-right: 6px;
+                scrollbar-width: thin;
+                scrollbar-color: #cbd5e1 transparent;
+            }
+
+            .chat-messages::-webkit-scrollbar {
+                width: 6px;
+            }
+
+            .chat-messages::-webkit-scrollbar-thumb {
+                background: #cbd5e1;
+                border-radius: 999px;
             }
 
             .chat-bubble {
-                max-width: 90%;
+                max-width: 80%;
+                padding: 12px 16px;
+                border-radius: 14px;
+                font-size: 14px;
+                line-height: 1.5;
+                font-family: "Inter", sans-serif;
+                animation: messagePop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
             }
 
-            .chat-suggestions {
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                padding-bottom: 5px;
+            /* Markdown formatting inside chat bubbles */
+            .chat-bubble p {
                 margin-bottom: 8px;
-                -ms-overflow-style: none;  /* IE and Edge */
-                scrollbar-width: none;  /* Firefox */
-                -webkit-overflow-scrolling: touch;
+            }
+            .chat-bubble p:last-child {
+                margin-bottom: 0;
+            }
+            .chat-bubble ul,
+            .chat-bubble ol {
+                margin-bottom: 8px;
+                padding-left: 20px;
+            }
+            .chat-bubble ul {
+                list-style-type: disc;
+            }
+            .chat-bubble ol {
+                list-style-type: decimal;
+            }
+            .chat-bubble li {
+                margin-bottom: 4px;
+            }
+            .chat-bubble li:last-child {
+                margin-bottom: 0;
+            }
+            .chat-bubble code {
+                font-family: "Courier New", Courier, monospace;
+                background: rgba(0, 0, 0, 0.06);
+                padding: 2px 4px;
+                border-radius: 4px;
+                font-size: 0.9em;
+            }
+            .chat-bubble.user code {
+                background: rgba(255, 255, 255, 0.2);
+            }
+            .chat-bubble pre {
+                background: rgba(0, 0, 0, 0.04);
+                padding: 10px;
+                border-radius: 8px;
+                overflow-x: auto;
+                margin-bottom: 8px;
+            }
+            .chat-bubble.user pre {
+                background: rgba(255, 255, 255, 0.15);
+            }
+            .chat-bubble pre code {
+                background: transparent;
+                padding: 0;
+                border-radius: 0;
+                font-size: 0.9em;
+                display: block;
+            }
+            .chat-bubble.user pre code {
+                color: white;
+            }
+            .chat-bubble h1,
+            .chat-bubble h2,
+            .chat-bubble h3,
+            .chat-bubble h4 {
+                margin-top: 12px;
+                margin-bottom: 6px;
+                font-weight: 600;
+            }
+            .chat-bubble h1 {
+                font-size: 1.3em;
+            }
+            .chat-bubble h2 {
+                font-size: 1.2em;
+            }
+            .chat-bubble h3 {
+                font-size: 1.1em;
+            }
+            .chat-bubble strong {
+                font-weight: 700;
+            }
+            .chat-bubble blockquote {
+                border-left: 3px solid rgba(0, 0, 0, 0.2);
+                padding-left: 10px;
+                margin-left: 0;
+                color: var(--text-secondary);
+                font-style: italic;
+                margin-bottom: 8px;
+            }
+            .chat-bubble.user blockquote {
+                border-left-color: rgba(255, 255, 255, 0.4);
+                color: rgba(255, 255, 255, 0.8);
+            }
+            .chat-bubble table {
+                width: 100%;
+                border-collapse: collapse;
+                margin-bottom: 10px;
+                font-size: 13px;
+            }
+            .chat-bubble th,
+            .chat-bubble td {
+                border: 1px solid var(--border);
+                padding: 6px 10px;
+                text-align: left;
+            }
+            .chat-bubble th {
+                background: rgba(0, 0, 0, 0.04);
+                font-weight: 600;
+            }
+            .chat-bubble.user th {
+                background: rgba(255, 255, 255, 0.15);
+            }
+            .chat-bubble .katex {
+                font-size: 1.05em;
+            }
+            .chat-bubble .katex-display {
+                margin: 10px 0;
+                overflow-x: auto;
+                overflow-y: hidden;
+            }
+            .chat-bubble.user .katex {
+                color: white;
+            }
+            .chat-bubble.user .katex .mord,
+            .chat-bubble.user .katex .mop,
+            .chat-bubble.user .katex .mbin,
+            .chat-bubble.user .katex .mrel,
+            .chat-bubble.user .katex .mopen,
+            .chat-bubble.user .katex .mclose,
+            .chat-bubble.user .katex .mpunct,
+            .chat-bubble.user .katex .minner {
+                color: white;
             }
 
-            .chat-suggestions::-webkit-scrollbar {
+            .chat-bubble.assistant {
+                background: #f1f5f9;
+                color: var(--text-primary);
+                align-self: flex-start;
+                border-bottom-left-radius: 4px;
+            }
+
+            .chat-bubble.user {
+                background: var(--primary);
+                color: white;
+                align-self: flex-end;
+                border-bottom-right-radius: 4px;
+            }
+
+            .chat-bubble.error {
+                background: #fee2e2;
+                color: var(--danger);
+                align-self: center;
+                font-weight: 600;
+                border-radius: 10px;
+            }
+
+            /* Typing indicator */
+            .typing-indicator {
                 display: none;
+                align-self: flex-start;
+                background: #f1f5f9;
+                padding: 12px 18px;
+                border-radius: 14px;
+                border-bottom-left-radius: 4px;
+                margin-bottom: 5px;
+            }
+
+            .typing-dots {
+                display: flex;
+                gap: 4px;
+                align-items: center;
+                height: 10px;
+            }
+
+            .typing-dot {
+                width: 6px;
+                height: 6px;
+                background: var(--text-secondary);
+                border-radius: 50%;
+                animation: typingDot 1.4s infinite ease-in-out both;
+            }
+
+            .typing-dot:nth-child(1) {
+                animation-delay: -0.32s;
+            }
+            .typing-dot:nth-child(2) {
+                animation-delay: -0.16s;
+            }
+
+            /* Suggestion chips */
+            .chat-suggestions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-bottom: 12px;
             }
 
             .suggestion-chip {
-                flex-shrink: 0;
+                background: white;
+                border: 1px solid var(--border);
+                color: var(--text-secondary);
+                padding: 6px 12px;
+                border-radius: 20px;
+                font-size: 12px;
+                font-weight: 500;
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+
+            .suggestion-chip:hover {
+                border-color: var(--primary);
+                color: var(--primary);
+                background: var(--primary-light);
+                transform: translateY(-1px);
+            }
+
+            /* Chat Form */
+            .chat-input-container {
+                display: flex;
+                gap: 10px;
+                background: white;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 8px 12px;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+                transition: border-color 0.2s;
+            }
+
+            .chat-input-container:focus-within {
+                border-color: var(--primary);
+                box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
             }
 
             .chat-input {
-                font-size: 16px; /* Prevents iOS browser auto-zooming on focus */
+                flex: 1;
+                border: none;
+                outline: none;
+                resize: none;
+                font-family: "Outfit", sans-serif;
+                font-size: 14px;
+                padding: 8px 0;
+                max-height: 100px;
+                background: transparent;
             }
-        }
-    </style>
-</head>
-<body>
-    <header>
-        <div class="header-title">
-            <h1>QCM & Assistant IA</h1>
-            <p>Document{% if filenames and filenames|length > 1 %}s{% endif %} : {{ filename or "Fichier importé" }}</p>
-        </div>
-        <div class="header-actions">
-            <a href="/" class="btn btn-outline">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 8px;">
-                    <path d="M19 12H5M12 19l-7-7 7-7"/>
-                </svg>
-                Nouveau document
-            </a>
-            <a href="/download/{{ txt_filename }}" class="btn btn-outline">TXT</a>
-            <a href="/download/{{ pdf_filename }}" class="btn btn-primary">Télécharger le PDF</a>
-        </div>
-    </header>
 
-    <div class="tabs" id="mobileTabs">
-        <button class="tab-btn active" onclick="switchTab('quiz')">📝 QCM Quiz</button>
-        <button class="tab-btn" onclick="switchTab('chat')">💬 Assistant Document</button>
-    </div>
+            .chat-send-btn {
+                background: var(--primary);
+                color: white;
+                border: none;
+                border-radius: 8px;
+                width: 38px;
+                height: 38px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                transition:
+                    background 0.2s,
+                    transform 0.2s;
+                align-self: flex-end;
+            }
 
-    <div class="dashboard-grid">
-        <!-- LEFT COLUMN: QUIZ -->
-        <div class="panel pane active" id="quizPane">
-            <div class="panel-title">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--primary);">
-                    <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-                </svg>
-                Questions à Choix Multiples
+            .chat-send-btn:hover {
+                background: var(--primary-hover);
+                transform: scale(1.05);
+            }
+
+            .chat-send-btn svg {
+                width: 18px;
+                height: 18px;
+                fill: currentColor;
+            }
+
+            /* Animations */
+            @keyframes fadeIn {
+                from {
+                    opacity: 0;
+                    transform: translateY(5px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            @keyframes slideDown {
+                from {
+                    opacity: 0;
+                    transform: translateY(-10px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            @keyframes pulse {
+                0% {
+                    transform: scale(0.95);
+                    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+                }
+                70% {
+                    transform: scale(1);
+                    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+                }
+                100% {
+                    transform: scale(0.95);
+                    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+                }
+            }
+
+            @keyframes messagePop {
+                from {
+                    opacity: 0;
+                    transform: scale(0.9) translateY(10px);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1) translateY(0);
+                }
+            }
+
+            @keyframes typingDot {
+                0%,
+                80%,
+                100% {
+                    transform: scale(0);
+                }
+                40% {
+                    transform: scale(1);
+                }
+            }
+
+            /* Responsive */
+            @media (max-width: 1024px) {
+                .dashboard-grid {
+                    grid-template-columns: 1fr;
+                    gap: 20px;
+                }
+
+                .tabs {
+                    display: flex;
+                }
+
+                .pane {
+                    display: none;
+                }
+
+                .pane.active {
+                    display: block;
+                }
+
+                .chat-panel {
+                    height: 650px;
+                    max-height: calc(100vh - 180px);
+                    min-height: 350px;
+                    position: static;
+                }
+
+                .pane.chat-panel.active {
+                    display: flex;
+                }
+            }
+
+            @media (max-width: 768px) {
+                body {
+                    padding: 15px 10px;
+                }
+
+                header {
+                    flex-direction: column;
+                    align-items: stretch;
+                    margin-bottom: 20px;
+                    gap: 15px;
+                }
+
+                .header-title {
+                    text-align: center;
+                }
+
+                .header-actions {
+                    display: flex;
+                    flex-direction: column;
+                    width: 100%;
+                    gap: 8px;
+                }
+
+                .header-actions .btn {
+                    width: 100%;
+                    padding: 12px;
+                }
+
+                .panel {
+                    padding: 20px 15px;
+                }
+
+                .chat-bubble {
+                    max-width: 90%;
+                }
+
+                .chat-suggestions {
+                    flex-wrap: nowrap;
+                    overflow-x: auto;
+                    padding-bottom: 5px;
+                    margin-bottom: 8px;
+                    -ms-overflow-style: none; /* IE and Edge */
+                    scrollbar-width: none; /* Firefox */
+                    -webkit-overflow-scrolling: touch;
+                }
+
+                .chat-suggestions::-webkit-scrollbar {
+                    display: none;
+                }
+
+                .suggestion-chip {
+                    flex-shrink: 0;
+                }
+
+                .chat-input {
+                    font-size: 16px; /* Prevents iOS browser auto-zooming on focus */
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <div class="header-title">
+                <h1>QCM & Assistant IA</h1>
+                <p>
+                    Document{% if filenames and filenames|length > 1 %}s{% endif %} : {{ filename or "Fichier
+                    importé" }}
+                </p>
             </div>
-
-            <div id="scoreBox" class="score-box"></div>
-
-            <div class="mcq-container">
-                {% if questions and questions|length > 0 %}
-                    {% for q in questions %}
-                        <div class="mcq" data-correct="{{ q.correct or '' }}">
-                            <div class="question">{{ loop.index }}. <span class="markdown-content">{{ q.question }}</span></div>
-                            <div class="options">
-                                {% for opt in q.options %}
-                                    <button type="button" class="option" data-key="{{ opt.key }}">{{ opt.key }}) <span class="markdown-content">{{ opt.text }}</span></button>
-                                {% endfor %}
-                            </div>
-                            <button class="view-answer-btn" type="button" onclick="toggleAnswer(this)">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                                    <circle cx="12" cy="12" r="3"/>
-                                </svg>
-                                Voir la réponse
-                            </button>
-                            <div class="correct-answer">
-                                Bonne réponse: <span class="correct-key">{{ q.correct or '' }}</span>
-                                {% if q.justification %}<span class="justification">Pourquoi : <span class="markdown-content">{{ q.justification }}</span></span>{% endif %}
-                            </div>
-                            <div class="result-line"></div>
-                        </div>
-                    {% endfor %}
-
-                    <button id="finishQuizBtn" class="finish-btn" type="button">Terminer le quiz et valider</button>
-                {% else %}
-                    <!-- Fallback parsing for raw output strings -->
-                    {% for mcq in mcqs.split("## MCQ") %}
-                        {% if mcq.strip() %}
-                            <div class="mcq">
-                                <div class="question">{{ mcq.split('A)')[0].replace('**','').strip() }}</div>
-                                <div class="options">
-                                    <div class="option">A) {{ mcq.split('A)')[1].split('B)')[0].strip() }}</div>
-                                    <div class="option">B) {{ mcq.split('B)')[1].split('C)')[0].strip() }}</div>
-                                    <div class="option">C) {{ mcq.split('C)')[1].split('D)')[0].strip() }}</div>
-                                    <div class="option">D) {{ mcq.split('D)')[1].split('Correct Answer:')[0].replace('**','').strip() }}</div>
-                                </div>
-                                <button class="view-answer-btn" type="button" onclick="toggleAnswer(this)">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                                        <circle cx="12" cy="12" r="3"/>
-                                    </svg>
-                                    Voir la réponse
-                                </button>
-                                <div class="correct-answer">
-                                    Correct Answer: {{ mcq.split('Correct Answer:')[1].split('Justification:')[0].strip() }}
-                                    {% if 'Justification:' in mcq %}<span class="justification">Pourquoi : {{ mcq.split('Justification:')[1].strip() }}</span>{% endif %}
-                                </div>
-                            </div>
-                        {% endif %}
-                    {% endfor %}
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- RIGHT COLUMN: INTERACTIVE IA CHAT -->
-        <div class="panel pane chat-panel" id="chatPane">
-            <div class="chat-header">
-                <div class="panel-title" style="margin-bottom: 0;">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--primary);">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            <div class="header-actions">
+                <a href="/" class="btn btn-outline">
+                    <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        style="margin-right: 8px"
+                    >
+                        <path d="M19 12H5M12 19l-7-7 7-7" />
                     </svg>
-                    Assistant Document IA
+                    Nouveau document
+                </a>
+                <a href="/download/{{ txt_filename }}" class="btn btn-outline">TXT</a>
+                <a href="/download/{{ pdf_filename }}" class="btn btn-primary">Télécharger le PDF</a>
+            </div>
+        </header>
+
+        <div class="tabs" id="mobileTabs">
+            <button class="tab-btn active" onclick="switchTab('quiz')">📝 QCM Quiz</button>
+            <button class="tab-btn" onclick="switchTab('chat')">💬 Assistant Document</button>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- LEFT COLUMN: QUIZ -->
+            <div class="panel pane active" id="quizPane">
+                <div class="panel-title">
+                    <svg
+                        width="22"
+                        height="22"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        style="color: var(--primary)"
+                    >
+                        <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                    </svg>
+                    Questions à Choix Multiples
                 </div>
-                <span class="chat-status">Prêt</span>
-            </div>
 
-            <div class="chat-messages" id="chatMessages">
-                <div class="chat-bubble assistant">
-                    Bonjour ! J'ai analysé votre{% if filenames and filenames|length > 1 %} ensemble de documents{% else %} document{% endif %}. Posez-moi des questions à {% if filenames and filenames|length > 1 %}leur{% else %}son{% endif %} sujet, demandez-moi un résumé, ou explorez des explications plus poussées.
+                <div id="scoreBox" class="score-box"></div>
+
+                <div class="mcq-container">
+                    {% if questions and questions|length > 0 %} {% for q in questions %}
+                    <div class="mcq" data-correct="{{ q.correct or '' }}">
+                        <div class="question">
+                            {{ loop.index }}. <span class="markdown-content">{{ q.question }}</span>
+                        </div>
+                        <div class="options">
+                            {% for opt in q.options %}
+                            <button type="button" class="option" data-key="{{ opt.key }}">
+                                {{ opt.key }}) <span class="markdown-content">{{ opt.text }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+                        <button class="view-answer-btn" type="button" onclick="toggleAnswer(this)">
+                            <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            Voir la réponse
+                        </button>
+                        <div class="correct-answer">
+                            Bonne réponse: <span class="correct-key">{{ q.correct or '' }}</span> {% if
+                            q.justification %}<span class="justification"
+                                >Pourquoi : <span class="markdown-content">{{ q.justification }}</span></span
+                            >{% endif %}
+                        </div>
+                        <div class="result-line"></div>
+                    </div>
+                    {% endfor %}
+
+                    <button id="finishQuizBtn" class="finish-btn" type="button">
+                        Terminer le quiz et valider
+                    </button>
+                    {% else %}
+                    <!-- Fallback parsing for raw output strings -->
+                    {% for mcq in mcqs.split("## MCQ") %} {% if mcq.strip() %}
+                    <div class="mcq">
+                        <div class="question">{{ mcq.split('A)')[0].replace('**','').strip() }}</div>
+                        <div class="options">
+                            <div class="option">A) {{ mcq.split('A)')[1].split('B)')[0].strip() }}</div>
+                            <div class="option">B) {{ mcq.split('B)')[1].split('C)')[0].strip() }}</div>
+                            <div class="option">C) {{ mcq.split('C)')[1].split('D)')[0].strip() }}</div>
+                            <div class="option">
+                                D) {{ mcq.split('D)')[1].split('Correct Answer:')[0].replace('**','').strip()
+                                }}
+                            </div>
+                        </div>
+                        <button class="view-answer-btn" type="button" onclick="toggleAnswer(this)">
+                            <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            Voir la réponse
+                        </button>
+                        <div class="correct-answer">
+                            Correct Answer: {{ mcq.split('Correct
+                            Answer:')[1].split('Justification:')[0].strip() }} {% if 'Justification:' in mcq
+                            %}<span class="justification"
+                                >Pourquoi : {{ mcq.split('Justification:')[1].strip() }}</span
+                            >{% endif %}
+                        </div>
+                    </div>
+                    {% endif %} {% endfor %} {% endif %}
                 </div>
             </div>
 
-            <div class="typing-indicator" id="typingIndicator">
-                <div class="typing-dots">
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                </div>
-            </div>
-
-            <div class="chat-suggestions">
-                <button class="suggestion-chip" onclick="sendQuickQuery('Fais-moi un résumé synthétique de ce document.')">📝 Résumé</button>
-                <button class="suggestion-chip" onclick="sendQuickQuery('Quels sont les points clés ou les notions majeures à retenir ?')">🔑 Points clés</button>
-                <button class="suggestion-chip" onclick="sendQuickQuery('Génère 3 questions de révision supplémentaires avec des réponses.')">❓ Questions de révision</button>
-            </div>
-
-            <form id="chatForm" onsubmit="handleChatSubmit(event)">
-                <div class="chat-input-container">
-                    <textarea 
-                        id="chatInput" 
-                        class="chat-input" 
-                        placeholder="Posez votre question sur le document..." 
-                        rows="1" 
-                        required 
-                        onkeydown="handleTextareaKeyDown(event)"></textarea>
-                    <button type="submit" class="chat-send-btn" id="sendBtn">
-                        <svg viewBox="0 0 24 24">
-                            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+            <!-- RIGHT COLUMN: INTERACTIVE IA CHAT -->
+            <div class="panel pane chat-panel" id="chatPane">
+                <div class="chat-header">
+                    <div class="panel-title" style="margin-bottom: 0">
+                        <svg
+                            width="22"
+                            height="22"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.5"
+                            style="color: var(--primary)"
+                        >
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                         </svg>
+                        Assistant Document IA
+                    </div>
+                    <span class="chat-status">Prêt</span>
+                </div>
+
+                <div class="chat-messages" id="chatMessages">
+                    <div class="chat-bubble assistant">
+                        Bonjour ! J'ai analysé votre{% if filenames and filenames|length > 1 %} ensemble de
+                        documents{% else %} document{% endif %}. Posez-moi des questions à {% if filenames and
+                        filenames|length > 1 %}leur{% else %}son{% endif %} sujet, demandez-moi un résumé, ou
+                        explorez des explications plus poussées.
+                    </div>
+                </div>
+
+                <div class="typing-indicator" id="typingIndicator">
+                    <div class="typing-dots">
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                    </div>
+                </div>
+
+                <div class="chat-suggestions">
+                    <button
+                        class="suggestion-chip"
+                        onclick="sendQuickQuery('Fais-moi un résumé synthétique de ce document.')"
+                    >
+                        📝 Résumé
+                    </button>
+                    <button
+                        class="suggestion-chip"
+                        onclick="
+                            sendQuickQuery('Quels sont les points clés ou les notions majeures à retenir ?')
+                        "
+                    >
+                        🔑 Points clés
+                    </button>
+                    <button
+                        class="suggestion-chip"
+                        onclick="
+                            sendQuickQuery(
+                                'Génère 3 questions de révision supplémentaires avec des réponses.',
+                            )
+                        "
+                    >
+                        ❓ Questions de révision
                     </button>
                 </div>
-            </form>
+
+                <form id="chatForm" onsubmit="handleChatSubmit(event)">
+                    <div class="chat-input-container">
+                        <textarea
+                            id="chatInput"
+                            class="chat-input"
+                            placeholder="Posez votre question sur le document..."
+                            rows="1"
+                            required
+                            onkeydown="handleTextareaKeyDown(event)"
+                        ></textarea>
+                        <button type="submit" class="chat-send-btn" id="sendBtn">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
-    </div>
 
-    <script>
-        // Filename and AI conversation details
-        const documentFilename = "{{ filename or '' }}";
-        const documentFilenames = JSON.parse('{{ filenames|default([])|tojson|safe }}');
-        const conversationLlmId = {{ llm_id|tojson }};
-        let activeChatId = "{{ chat_id or '' }}" || null;
+        <script>
+            // Filename and AI conversation details
+            const documentFilename = "{{ filename or '' }}";
+            const documentFilenames = JSON.parse('{{ filenames|default([])|tojson|safe }}');
+            const conversationLlmId = {{ llm_id|tojson }};
+            let activeChatId = "{{ chat_id or '' }}" || null;
 
-        // Mobile responsive tab switching
-        function switchTab(tab) {
-            const quizTab = document.querySelector('#mobileTabs button:nth-child(1)');
-            const chatTab = document.querySelector('#mobileTabs button:nth-child(2)');
-            const quizPane = document.getElementById('quizPane');
-            const chatPane = document.getElementById('chatPane');
+            // Mobile responsive tab switching
+            function switchTab(tab) {
+                const quizTab = document.querySelector('#mobileTabs button:nth-child(1)');
+                const chatTab = document.querySelector('#mobileTabs button:nth-child(2)');
+                const quizPane = document.getElementById('quizPane');
+                const chatPane = document.getElementById('chatPane');
 
-            if (tab === 'quiz') {
-                quizTab.classList.add('active');
-                chatTab.classList.remove('active');
-                quizPane.classList.add('active');
-                chatPane.classList.remove('active');
-            } else {
-                quizTab.classList.remove('active');
-                chatTab.classList.add('active');
-                quizPane.classList.remove('active');
-                chatPane.classList.add('active');
-                // Scroll to bottom of messages once displayed
-                setTimeout(scrollToBottom, 50);
+                if (tab === 'quiz') {
+                    quizTab.classList.add('active');
+                    chatTab.classList.remove('active');
+                    quizPane.classList.add('active');
+                    chatPane.classList.remove('active');
+                } else {
+                    quizTab.classList.remove('active');
+                    chatTab.classList.add('active');
+                    quizPane.classList.remove('active');
+                    chatPane.classList.add('active');
+                    // Scroll to bottom of messages once displayed
+                    setTimeout(scrollToBottom, 50);
+                }
             }
-        }
 
-        // Toggle the visibility of the correct answer
-        function toggleAnswer(button) {
-            const mcq = button.closest('.mcq');
-            const answer = mcq.querySelector('.correct-answer');
+            // Toggle the visibility of the correct answer
+            function toggleAnswer(button) {
+                const mcq = button.closest('.mcq');
+                const answer = mcq.querySelector('.correct-answer');
 
-            if (answer.style.display === 'none' || !answer.style.display) {
-                answer.style.display = 'block';
-                button.innerHTML = `
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-                        <line x1="1" y1="1" x2="23" y2="23"/>
-                    </svg>
-                    Masquer la réponse
-                `;
-            } else {
-                answer.style.display = 'none';
-                button.innerHTML = `
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                        <circle cx="12" cy="12" r="3"/>
-                    </svg>
-                    Voir la réponse
-                `;
+                if (answer.style.display === 'none' || !answer.style.display) {
+                    answer.style.display = 'block';
+                    button.innerHTML = `
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                            <line x1="1" y1="1" x2="23" y2="23"/>
+                        </svg>
+                        Masquer la réponse
+                    `;
+                } else {
+                    answer.style.display = 'none';
+                    button.innerHTML = `
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        Voir la réponse
+                    `;
+                }
             }
-        }
 
-        // Quiz interactions
-        document.querySelectorAll('.mcq .option').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const mcq = btn.closest('.mcq');
-                // Only allow selecting if quiz hasn't been finished/disabled
-                if (document.getElementById('finishQuizBtn').disabled) return;
-                
-                mcq.querySelectorAll('.option').forEach((b) => b.classList.remove('selected'));
-                btn.classList.add('selected');
-                mcq.dataset.selected = btn.dataset.key;
+            // Quiz interactions
+            document.querySelectorAll('.mcq .option').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const mcq = btn.closest('.mcq');
+                    // Only allow selecting if quiz hasn't been finished/disabled
+                    if (document.getElementById('finishQuizBtn').disabled) return;
+
+                    mcq.querySelectorAll('.option').forEach((b) => b.classList.remove('selected'));
+                    btn.classList.add('selected');
+                    mcq.dataset.selected = btn.dataset.key;
+                });
             });
-        });
 
-        const finishBtn = document.getElementById('finishQuizBtn');
-        if (finishBtn) {
-            finishBtn.addEventListener('click', () => {
-                const mcqs = Array.from(document.querySelectorAll('.mcq[data-correct]'));
-                let correctCount = 0;
+            const finishBtn = document.getElementById('finishQuizBtn');
+            if (finishBtn) {
+                finishBtn.addEventListener('click', () => {
+                    const mcqs = Array.from(document.querySelectorAll('.mcq[data-correct]'));
+                    let correctCount = 0;
 
-                mcqs.forEach((mcq) => {
-                    const correctKey = (mcq.dataset.correct || '').trim().toUpperCase();
-                    const selectedKey = (mcq.dataset.selected || '').trim().toUpperCase();
-                    const resultLine = mcq.querySelector('.result-line');
-                    const options = mcq.querySelectorAll('.option');
+                    mcqs.forEach((mcq) => {
+                        const correctKey = (mcq.dataset.correct || '').trim().toUpperCase();
+                        const selectedKey = (mcq.dataset.selected || '').trim().toUpperCase();
+                        const resultLine = mcq.querySelector('.result-line');
+                        const options = mcq.querySelectorAll('.option');
 
-                    const isCorrect = !!correctKey && selectedKey === correctKey;
-                    if (isCorrect) correctCount += 1;
+                        const isCorrect = !!correctKey && selectedKey === correctKey;
+                        if (isCorrect) correctCount += 1;
 
-                    // Colorize the options
-                    options.forEach(opt => {
-                        const key = opt.dataset.key;
-                        if (key === correctKey) {
-                            opt.classList.add('correct-choice');
-                            opt.classList.remove('selected');
-                        } else if (key === selectedKey && !isCorrect) {
-                            opt.classList.add('wrong-choice');
-                            opt.classList.remove('selected');
+                        // Colorize the options
+                        options.forEach(opt => {
+                            const key = opt.dataset.key;
+                            if (key === correctKey) {
+                                opt.classList.add('correct-choice');
+                                opt.classList.remove('selected');
+                            } else if (key === selectedKey && !isCorrect) {
+                                opt.classList.add('wrong-choice');
+                                opt.classList.remove('selected');
+                            }
+                        });
+
+                        // Show per-question feedback
+                        resultLine.style.display = 'block';
+                        resultLine.className = 'result-line ' + (isCorrect ? 'correct' : 'wrong');
+
+                        if (!selectedKey) {
+                            resultLine.textContent = `Non répondu. Bonne réponse : ${correctKey || 'N/A'}`;
+                        } else if (isCorrect) {
+                            resultLine.textContent = `Correct (${selectedKey})`;
+                        } else {
+                            resultLine.textContent = `Faux (Votre réponse : ${selectedKey}) — Bonne réponse : ${correctKey || 'N/A'}`;
                         }
+
+                        // Reveal answer
+                        const answer = mcq.querySelector('.correct-answer');
+                        if (answer) answer.style.display = 'block';
                     });
 
-                    // Show per-question feedback
-                    resultLine.style.display = 'block';
-                    resultLine.className = 'result-line ' + (isCorrect ? 'correct' : 'wrong');
-
-                    if (!selectedKey) {
-                        resultLine.textContent = `Non répondu. Bonne réponse : ${correctKey || 'N/A'}`;
-                    } else if (isCorrect) {
-                        resultLine.textContent = `Correct (${selectedKey})`;
-                    } else {
-                        resultLine.textContent = `Faux (Votre réponse : ${selectedKey}) — Bonne réponse : ${correctKey || 'N/A'}`;
-                    }
-
-                    // Reveal answer
-                    const answer = mcq.querySelector('.correct-answer');
-                    if (answer) answer.style.display = 'block';
+                    const scoreBox = document.getElementById('scoreBox');
+                    const total = mcqs.length;
+                    const pct = total ? Math.round((correctCount / total) * 100) : 0;
+                    scoreBox.style.display = 'block';
+                    scoreBox.textContent = `Résultat : ${correctCount}/${total} (${pct}%)`;
+                    finishBtn.disabled = true;
+                    finishBtn.textContent = 'Quiz terminé';
                 });
+            }
 
-                const scoreBox = document.getElementById('scoreBox');
-                const total = mcqs.length;
-                const pct = total ? Math.round((correctCount / total) * 100) : 0;
-                scoreBox.style.display = 'block';
-                scoreBox.textContent = `Résultat : ${correctCount}/${total} (${pct}%)`;
-                finishBtn.disabled = true;
-                finishBtn.textContent = 'Quiz terminé';
+            // --- CHAT LOGIC ---
+
+            function handleTextareaKeyDown(e) {
+                // Send on Enter, allow Shift+Enter for new line
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    document.getElementById('chatForm').requestSubmit();
+                }
+            }
+
+            // Auto-resize textarea
+            const textarea = document.getElementById('chatInput');
+            textarea.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = (this.scrollHeight) + 'px';
             });
-        }
 
-        // --- CHAT LOGIC ---
+            function scrollToBottom() {
+                const chatPane = document.getElementById('chatPane');
+                const typing = document.getElementById('typingIndicator');
+                const anchor = typing.style.display !== 'none'
+                    ? typing
+                    : chatPane.querySelector('#chatForm');
+                if (anchor) {
+                    anchor.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                }
+            }
 
-        function handleTextareaKeyDown(e) {
-            // Send on Enter, allow Shift+Enter for new line
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
+            function renderMarkdownContent(text, inline = false) {
+                const mathBlocks = [];
+                const stashMath = (latex, displayMode) => {
+                    const id = `XMATHX${mathBlocks.length}XMATHX`;
+                    mathBlocks.push({ id, latex, displayMode });
+                    return id;
+                };
+
+                let protected = text;
+                protected = protected.replace(/\$\$([\s\S]*?)\$\$/g, (_, latex) => stashMath(latex.trim(), true));
+                protected = protected.replace(/\\\[([\s\S]*?)\\\]/g, (_, latex) => stashMath(latex.trim(), true));
+                protected = protected.replace(/\\\(([\s\S]*?)\\\)/g, (_, latex) => stashMath(latex.trim(), false));
+                protected = protected.replace(/(?<!\$)\$([^\$\n]+?)\$(?!\$)/g, (_, latex) => stashMath(latex.trim(), false));
+
+                let html = typeof marked !== 'undefined'
+                    ? (inline ? marked.parseInline(protected) : marked.parse(protected))
+                    : protected.replace(/\n/g, '<br>');
+
+                for (const { id, latex, displayMode } of mathBlocks) {
+                    let rendered;
+                    try {
+                        rendered = katex.renderToString(latex, {
+                            displayMode,
+                            throwOnError: false,
+                            output: 'html',
+                        });
+                    } catch (_) {
+                        rendered = displayMode ? `$$${latex}$$` : `$${latex}$`;
+                    }
+                    html = html.split(id).join(rendered);
+                }
+
+                return html;
+            }
+
+            function renderChatContent(text) {
+                return renderMarkdownContent(text);
+            }
+
+            document.querySelectorAll('.markdown-content').forEach((element) => {
+                const rendered = renderMarkdownContent(element.textContent || '', true);
+                element.innerHTML = typeof DOMPurify !== 'undefined'
+                    ? DOMPurify.sanitize(rendered)
+                    : rendered;
+            });
+
+            function appendMessage(sender, text, isError = false) {
+                const msgs = document.getElementById('chatMessages');
+                const bubble = document.createElement('div');
+
+                bubble.className = `chat-bubble ${sender}`;
+                if (isError) bubble.className += ' error';
+
+                if (!isError) {
+                    bubble.innerHTML = renderChatContent(text);
+                } else {
+                    bubble.innerHTML = text.replace(/\n/g, '<br>');
+                }
+
+                msgs.appendChild(bubble);
+                scrollToBottom();
+            }
+
+            function showTypingIndicator(show) {
+                document.getElementById('typingIndicator').style.display = show ? 'block' : 'none';
+                scrollToBottom();
+            }
+
+            async function sendQuickQuery(queryText) {
+                const input = document.getElementById('chatInput');
+                input.value = queryText;
+                input.style.height = 'auto';
                 document.getElementById('chatForm').requestSubmit();
             }
-        }
 
-        // Auto-resize textarea
-        const textarea = document.getElementById('chatInput');
-        textarea.addEventListener('input', function() {
-            this.style.height = 'auto';
-            this.style.height = (this.scrollHeight) + 'px';
-        });
+            async function handleChatSubmit(event) {
+                event.preventDefault();
+                const input = document.getElementById('chatInput');
+                const message = input.value.trim();
+                if (!message) return;
 
-        function scrollToBottom() {
-            const chatPane = document.getElementById('chatPane');
-            const typing = document.getElementById('typingIndicator');
-            const anchor = typing.style.display !== 'none'
-                ? typing
-                : chatPane.querySelector('#chatForm');
-            if (anchor) {
-                anchor.scrollIntoView({ behavior: 'smooth', block: 'end' });
-            }
-        }
+                // Clear input & reset textarea size
+                input.value = '';
+                input.style.height = 'auto';
 
-        function renderMarkdownContent(text, inline = false) {
-            const mathBlocks = [];
-            const stashMath = (latex, displayMode) => {
-                const id = `XMATHX${mathBlocks.length}XMATHX`;
-                mathBlocks.push({ id, latex, displayMode });
-                return id;
-            };
+                // Append user message
+                appendMessage('user', message);
 
-            let protected = text;
-            protected = protected.replace(/\$\$([\s\S]*?)\$\$/g, (_, latex) => stashMath(latex.trim(), true));
-            protected = protected.replace(/\\\[([\s\S]*?)\\\]/g, (_, latex) => stashMath(latex.trim(), true));
-            protected = protected.replace(/\\\(([\s\S]*?)\\\)/g, (_, latex) => stashMath(latex.trim(), false));
-            protected = protected.replace(/(?<!\$)\$([^\$\n]+?)\$(?!\$)/g, (_, latex) => stashMath(latex.trim(), false));
+                // Show loader
+                showTypingIndicator(true);
 
-            let html = typeof marked !== 'undefined'
-                ? (inline ? marked.parseInline(protected) : marked.parse(protected))
-                : protected.replace(/\n/g, '<br>');
+                // Disable send button
+                const sendBtn = document.getElementById('sendBtn');
+                sendBtn.disabled = true;
 
-            for (const { id, latex, displayMode } of mathBlocks) {
-                let rendered;
                 try {
-                    rendered = katex.renderToString(latex, {
-                        displayMode,
-                        throwOnError: false,
-                        output: 'html',
+                    const response = await fetch('/chat', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            message: message,
+                            filename: documentFilename,
+                            filenames: documentFilenames,
+                            chat_id: activeChatId,
+                            // France Student requires continuations to use the model that created the chat.
+                            llmId: conversationLlmId
+                        })
                     });
-                } catch (_) {
-                    rendered = displayMode ? `$$${latex}$$` : `$${latex}$`;
-                }
-                html = html.split(id).join(rendered);
-            }
 
-            return html;
-        }
+                    const data = await response.json();
 
-        function renderChatContent(text) {
-            return renderMarkdownContent(text);
-        }
+                    showTypingIndicator(false);
+                    sendBtn.disabled = false;
 
-        document.querySelectorAll('.markdown-content').forEach((element) => {
-            const rendered = renderMarkdownContent(element.textContent || '', true);
-            element.innerHTML = typeof DOMPurify !== 'undefined'
-                ? DOMPurify.sanitize(rendered)
-                : rendered;
-        });
-
-        function appendMessage(sender, text, isError = false) {
-            const msgs = document.getElementById('chatMessages');
-            const bubble = document.createElement('div');
-            
-            bubble.className = `chat-bubble ${sender}`;
-            if (isError) bubble.className += ' error';
-            
-            if (!isError) {
-                bubble.innerHTML = renderChatContent(text);
-            } else {
-                bubble.innerHTML = text.replace(/\n/g, '<br>');
-            }
-            
-            msgs.appendChild(bubble);
-            scrollToBottom();
-        }
-
-        function showTypingIndicator(show) {
-            document.getElementById('typingIndicator').style.display = show ? 'block' : 'none';
-            scrollToBottom();
-        }
-
-        async function sendQuickQuery(queryText) {
-            const input = document.getElementById('chatInput');
-            input.value = queryText;
-            input.style.height = 'auto';
-            document.getElementById('chatForm').requestSubmit();
-        }
-
-        async function handleChatSubmit(event) {
-            event.preventDefault();
-            const input = document.getElementById('chatInput');
-            const message = input.value.trim();
-            if (!message) return;
-
-            // Clear input & reset textarea size
-            input.value = '';
-            input.style.height = 'auto';
-
-            // Append user message
-            appendMessage('user', message);
-
-            // Show loader
-            showTypingIndicator(true);
-
-            // Disable send button
-            const sendBtn = document.getElementById('sendBtn');
-            sendBtn.disabled = true;
-
-            try {
-                const response = await fetch('/chat', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        message: message,
-                        filename: documentFilename,
-                        filenames: documentFilenames,
-                        chat_id: activeChatId,
-                        // France Student requires continuations to use the model that created the chat.
-                        llmId: conversationLlmId
-                    })
-                });
-
-                const data = await response.json();
-                
-                showTypingIndicator(false);
-                sendBtn.disabled = false;
-
-                if (response.ok && data.response) {
-                    appendMessage('assistant', data.response);
-                    // Update current chat ID for future turns
-                    if (data.chat_id) {
-                        activeChatId = data.chat_id;
+                    if (response.ok && data.response) {
+                        appendMessage('assistant', data.response);
+                        // Update current chat ID for future turns
+                        if (data.chat_id) {
+                            activeChatId = data.chat_id;
+                        }
+                    } else {
+                        const errText = data.error || "Une erreur s'est produite lors de la communication avec l'IA.";
+                        appendMessage('assistant', `Désolé : ${errText}`, true);
                     }
-                } else {
-                    const errText = data.error || "Une erreur s'est produite lors de la communication avec l'IA.";
-                    appendMessage('assistant', `Désolé : ${errText}`, true);
+                } catch (err) {
+                    showTypingIndicator(false);
+                    sendBtn.disabled = false;
+                    appendMessage('assistant', "Impossible de joindre le serveur. Veuillez vérifier votre connexion.", true);
+                    console.error("Chat error:", err);
                 }
-            } catch (err) {
-                showTypingIndicator(false);
-                sendBtn.disabled = false;
-                appendMessage('assistant', "Impossible de joindre le serveur. Veuillez vérifier votre connexion.", true);
-                console.error("Chat error:", err);
             }
-        }
-    </script>
-</body>
+        </script>
+    </body>
 </html>

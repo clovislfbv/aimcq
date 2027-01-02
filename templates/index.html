@@ -1,927 +1,1023 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Générateur de QCM IA</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script id="initialAgentsState" type="application/json">{{ agents_state | tojson }}</script>
-    <style>
-        :root {
-            --bg: #0f172a;
-            --card: rgba(255, 255, 255, 0.92);
-            --text: #0f172a;
-            --muted: #64748b;
-            --line: #e2e8f0;
-            --primary: #4f46e5;
-            --primary-dark: #3730a3;
-            --accent: #06b6d4;
-            --success: #10b981;
-            --shadow: 0 30px 80px rgba(15, 23, 42, 0.28);
-        }
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Générateur de QCM IA</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+            rel="stylesheet"
+        />
+        <script id="initialAgentsState" type="application/json">
+            {{ agents_state | tojson }}
+        </script>
+        <style>
+            :root {
+                --bg: #0f172a;
+                --card: rgba(255, 255, 255, 0.92);
+                --text: #0f172a;
+                --muted: #64748b;
+                --line: #e2e8f0;
+                --primary: #4f46e5;
+                --primary-dark: #3730a3;
+                --accent: #06b6d4;
+                --success: #10b981;
+                --shadow: 0 30px 80px rgba(15, 23, 42, 0.28);
+            }
 
-        * {
-            box-sizing: border-box;
-        }
+            * {
+                box-sizing: border-box;
+            }
 
-        body {
-            min-height: 100vh;
-            margin: 0;
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            color: var(--text);
-            background:
-                radial-gradient(circle at 10% 10%, rgba(6, 182, 212, 0.30), transparent 28%),
-                radial-gradient(circle at 85% 15%, rgba(79, 70, 229, 0.42), transparent 30%),
-                linear-gradient(135deg, #020617 0%, #111827 48%, #1e1b4b 100%);
-            overflow-x: hidden;
-        }
+            body {
+                min-height: 100vh;
+                margin: 0;
+                font-family:
+                    "Inter",
+                    system-ui,
+                    -apple-system,
+                    BlinkMacSystemFont,
+                    "Segoe UI",
+                    sans-serif;
+                color: var(--text);
+                background:
+                    radial-gradient(circle at 10% 10%, rgba(6, 182, 212, 0.3), transparent 28%),
+                    radial-gradient(circle at 85% 15%, rgba(79, 70, 229, 0.42), transparent 30%),
+                    linear-gradient(135deg, #020617 0%, #111827 48%, #1e1b4b 100%);
+                overflow-x: hidden;
+            }
 
-        body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            background-image:
-                linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-            background-size: 42px 42px;
-            mask-image: linear-gradient(to bottom, black, transparent 75%);
-        }
+            body::before {
+                content: "";
+                position: fixed;
+                inset: 0;
+                pointer-events: none;
+                background-image:
+                    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+                background-size: 42px 42px;
+                mask-image: linear-gradient(to bottom, black, transparent 75%);
+            }
 
-        .page {
-            position: relative;
-            width: min(1180px, calc(100% - 40px));
-            min-height: 100vh;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1.05fr 0.95fr;
-            gap: 44px;
-            align-items: center;
-            padding: 56px 0;
-        }
-
-        .hero {
-            color: white;
-        }
-
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            padding: 9px 14px;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.10);
-            backdrop-filter: blur(12px);
-            color: #dbeafe;
-            font-size: 14px;
-            font-weight: 600;
-        }
-
-        .badge-dot {
-            width: 9px;
-            height: 9px;
-            border-radius: 50%;
-            background: var(--success);
-            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.16);
-        }
-
-        h1 {
-            margin: 24px 0 18px;
-            font-size: clamp(42px, 6vw, 76px);
-            line-height: 0.95;
-            letter-spacing: -0.06em;
-        }
-
-        .gradient-text {
-            background: linear-gradient(90deg, #67e8f9, #c4b5fd, #f9a8d4);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-        }
-
-        .hero p {
-            max-width: 640px;
-            margin: 0;
-            color: #cbd5e1;
-            font-size: 18px;
-            line-height: 1.75;
-        }
-
-        .features {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 14px;
-            margin-top: 34px;
-        }
-
-        .feature {
-            padding: 16px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 20px;
-            background: rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(12px);
-        }
-
-        .feature strong {
-            display: block;
-            margin-bottom: 5px;
-            font-size: 15px;
-        }
-
-        .feature span {
-            color: #cbd5e1;
-            font-size: 13px;
-            line-height: 1.45;
-        }
-
-        .panel {
-            position: relative;
-        }
-
-        .panel::before {
-            content: '';
-            position: absolute;
-            inset: -2px;
-            border-radius: 34px;
-            background: linear-gradient(135deg, rgba(6, 182, 212, 0.75), rgba(79, 70, 229, 0.7), rgba(244, 114, 182, 0.55));
-            filter: blur(12px);
-            opacity: 0.42;
-            z-index: -1;
-        }
-
-        .container {
-            width: 100%;
-            padding: 34px;
-            border: 1px solid rgba(255, 255, 255, 0.65);
-            border-radius: 32px;
-            background: var(--card);
-            box-shadow: var(--shadow);
-            backdrop-filter: blur(18px);
-        }
-
-        .form-header {
-            margin-bottom: 26px;
-        }
-
-        .form-header h2 {
-            margin: 0 0 8px;
-            color: #111827;
-            font-size: 28px;
-            letter-spacing: -0.03em;
-        }
-
-        .form-header p {
-            margin: 0;
-            color: var(--muted);
-            line-height: 1.55;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 8px;
-            color: #334155;
-            font-size: 14px;
-            font-weight: 700;
-        }
-
-        .optional-label {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 500;
-        }
-
-        .label-icon {
-            display: inline-grid;
-            place-items: center;
-            width: 26px;
-            height: 26px;
-            border-radius: 9px;
-            background: #eef2ff;
-            color: var(--primary);
-        }
-
-        input[type="file"],
-        input[type="number"],
-        textarea,
-        select {
-            width: 100%;
-            border: 1px solid var(--line);
-            border-radius: 16px;
-            background: #f8fafc;
-            color: #0f172a;
-            font: inherit;
-            font-size: 15px;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-        }
-
-        input[type="number"],
-        textarea,
-        select {
-            padding: 0 16px;
-        }
-
-        input[type="number"],
-        select {
-            height: 54px;
-        }
-
-        textarea {
-            width: 100%;
-            min-height: 112px;
-            padding: 14px 16px;
-            resize: vertical;
-            line-height: 1.5;
-        }
-
-        input[type="file"] {
-            padding: 13px;
-            cursor: pointer;
-        }
-
-        input[type="file"]::file-selector-button {
-            margin-right: 14px;
-            border: 0;
-            border-radius: 12px;
-            padding: 10px 14px;
-            background: #e0e7ff;
-            color: var(--primary-dark);
-            font-weight: 800;
-            cursor: pointer;
-        }
-
-        input[type="file"]:focus,
-        input[type="number"]:focus,
-        textarea:focus,
-        select:focus {
-            outline: none;
-            border-color: var(--primary);
-            background: #ffffff;
-            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
-        }
-
-        .model-status {
-            display: block;
-            margin-top: 8px;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.4;
-        }
-
-        .field-hint {
-            display: block;
-            margin-top: 8px;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.4;
-        }
-
-        .model-picker {
-            position: relative;
-        }
-
-        .model-trigger {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            min-height: 60px;
-            padding: 12px;
-            border: 1px solid var(--line);
-            border-radius: 16px;
-            background: #f8fafc;
-            color: #0f172a;
-            text-align: left;
-            cursor: pointer;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-        }
-
-        .model-trigger:hover,
-        .model-picker.is-open .model-trigger {
-            border-color: var(--primary);
-            background: #ffffff;
-            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.10);
-        }
-
-        .model-trigger-chevron {
-            flex: 0 0 auto;
-            width: 11px;
-            height: 11px;
-            margin-left: auto;
-            border-right: 2px solid #475569;
-            border-bottom: 2px solid #475569;
-            transform: rotate(45deg) translateY(-3px);
-            transition: transform 0.2s ease;
-        }
-
-        .model-trigger-content {
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .model-picker.is-open .model-trigger-chevron {
-            transform: rotate(225deg) translateY(-1px);
-        }
-
-        .model-menu {
-            position: absolute;
-            z-index: 20;
-            top: calc(100% + 8px);
-            left: 0;
-            right: 0;
-            display: none;
-            max-height: 310px;
-            padding: 8px;
-            overflow-y: auto;
-            border: 1px solid #cbd5e1;
-            border-radius: 18px;
-            background: #ffffff;
-            box-shadow: 0 20px 44px rgba(15, 23, 42, 0.20);
-        }
-
-        .model-picker.is-open .model-menu {
-            display: grid;
-            gap: 10px;
-        }
-
-        .model-provider-group {
-            display: grid;
-            gap: 8px;
-        }
-
-        .model-provider-title {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin: 10px 4px 2px;
-            color: #475569;
-            font-size: 12px;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        .model-provider-logo,
-        .model-provider-logo-fallback {
-            flex: 0 0 auto;
-            width: 22px;
-            height: 22px;
-            border-radius: 8px;
-            background: #ffffff;
-        }
-
-        .model-provider-logo {
-            padding: 4px;
-            object-fit: contain;
-            border: 1px solid #e2e8f0;
-        }
-
-        .model-provider-logo-fallback {
-            display: inline-grid;
-            place-items: center;
-            background: linear-gradient(135deg, #4f46e5, #06b6d4);
-            color: #ffffff;
-            font-size: 9px;
-            font-weight: 900;
-            letter-spacing: 0;
-        }
-
-        .model-option {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px;
-            border: 1px solid var(--line);
-            border-radius: 12px;
-            background: #f8fafc;
-            color: #0f172a;
-            text-align: left;
-            cursor: pointer;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, transform 0.2s ease;
-        }
-
-        .model-option:hover {
-            transform: translateY(-1px);
-            border-color: #c7d2fe;
-            background: #ffffff;
-            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
-        }
-
-        .model-option.is-selected {
-            border-color: var(--primary);
-            background: #eef2ff;
-            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.10);
-        }
-
-        .model-option.is-selected::after {
-            content: '✓';
-            margin-left: auto;
-            color: var(--primary-dark);
-            font-size: 18px;
-            font-weight: 900;
-        }
-
-        .model-logo,
-        .model-logo-fallback {
-            flex: 0 0 auto;
-            width: 34px;
-            height: 34px;
-            border-radius: 12px;
-            background: #ffffff;
-        }
-
-        .model-logo {
-            padding: 7px;
-            object-fit: contain;
-            border: 1px solid #e2e8f0;
-        }
-
-        .model-logo-fallback {
-            display: inline-grid;
-            place-items: center;
-            background: linear-gradient(135deg, #4f46e5, #06b6d4);
-            color: #ffffff;
-            font-size: 13px;
-            font-weight: 900;
-        }
-
-        .model-text {
-            min-width: 0;
-            display: grid;
-            gap: 2px;
-        }
-
-        .model-name {
-            overflow: hidden;
-            font-size: 14px;
-            font-weight: 800;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .model-provider {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 600;
-        }
-
-        .submit-button {
-            position: relative;
-            width: 100%;
-            min-height: 58px;
-            margin-top: 6px;
-            border: none;
-            border-radius: 18px;
-            background: linear-gradient(135deg, var(--primary), var(--accent));
-            color: white;
-            font-size: 16px;
-            font-weight: 800;
-            letter-spacing: -0.01em;
-            cursor: pointer;
-            box-shadow: 0 18px 35px rgba(79, 70, 229, 0.30);
-            transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
-        }
-
-        .submit-button:hover {
-            transform: translateY(-2px);
-            filter: saturate(1.1);
-            box-shadow: 0 24px 42px rgba(79, 70, 229, 0.38);
-        }
-
-        .submit-button:active {
-            transform: translateY(0);
-        }
-
-        .note {
-            display: flex;
-            gap: 10px;
-            margin-top: 18px;
-            padding: 14px;
-            border-radius: 18px;
-            background: #f0fdfa;
-            color: #0f766e;
-            font-size: 13px;
-            line-height: 1.45;
-        }
-
-        @media screen and (max-width: 980px) {
             .page {
-                grid-template-columns: 1fr;
-                gap: 28px;
-                padding: 34px 0;
+                position: relative;
+                width: min(1180px, calc(100% - 40px));
+                min-height: 100vh;
+                margin: 0 auto;
+                display: grid;
+                grid-template-columns: 1.05fr 0.95fr;
+                gap: 44px;
+                align-items: center;
+                padding: 56px 0;
             }
 
             .hero {
-                text-align: center;
+                color: white;
+            }
+
+            .badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                padding: 9px 14px;
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.1);
+                backdrop-filter: blur(12px);
+                color: #dbeafe;
+                font-size: 14px;
+                font-weight: 600;
+            }
+
+            .badge-dot {
+                width: 9px;
+                height: 9px;
+                border-radius: 50%;
+                background: var(--success);
+                box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.16);
+            }
+
+            h1 {
+                margin: 24px 0 18px;
+                font-size: clamp(42px, 6vw, 76px);
+                line-height: 0.95;
+                letter-spacing: -0.06em;
+            }
+
+            .gradient-text {
+                background: linear-gradient(90deg, #67e8f9, #c4b5fd, #f9a8d4);
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
             }
 
             .hero p {
-                margin: 0 auto;
+                max-width: 640px;
+                margin: 0;
+                color: #cbd5e1;
+                font-size: 18px;
+                line-height: 1.75;
             }
 
             .features {
-                max-width: 680px;
-                margin-left: auto;
-                margin-right: auto;
-            }
-        }
-
-        @media screen and (max-width: 640px) {
-            .page {
-                width: min(100% - 24px, 1180px);
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 14px;
+                margin-top: 34px;
             }
 
-            .features {
-                grid-template-columns: 1fr;
+            .feature {
+                padding: 16px;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 20px;
+                background: rgba(255, 255, 255, 0.08);
+                backdrop-filter: blur(12px);
+            }
+
+            .feature strong {
+                display: block;
+                margin-bottom: 5px;
+                font-size: 15px;
+            }
+
+            .feature span {
+                color: #cbd5e1;
+                font-size: 13px;
+                line-height: 1.45;
+            }
+
+            .panel {
+                position: relative;
+            }
+
+            .panel::before {
+                content: "";
+                position: absolute;
+                inset: -2px;
+                border-radius: 34px;
+                background: linear-gradient(
+                    135deg,
+                    rgba(6, 182, 212, 0.75),
+                    rgba(79, 70, 229, 0.7),
+                    rgba(244, 114, 182, 0.55)
+                );
+                filter: blur(12px);
+                opacity: 0.42;
+                z-index: -1;
             }
 
             .container {
-                padding: 24px;
-                border-radius: 26px;
+                width: 100%;
+                padding: 34px;
+                border: 1px solid rgba(255, 255, 255, 0.65);
+                border-radius: 32px;
+                background: var(--card);
+                box-shadow: var(--shadow);
+                backdrop-filter: blur(18px);
+            }
+
+            .form-header {
+                margin-bottom: 26px;
             }
 
             .form-header h2 {
-                font-size: 24px;
-            }
-        }
-    </style>
-</head>
-<body>
-    <main class="page">
-        <section class="hero" aria-labelledby="page-title">
-            <div class="badge"><span class="badge-dot"></span> Génération de QCM assistée par IA</div>
-            <h1 id="page-title">Transforme tes cours en <span class="gradient-text">QCM prêts à réviser</span>.</h1>
-            <p>
-                Dépose un ou plusieurs documents, choisis le modèle IA, indique le nombre de questions
-                et obtiens automatiquement des QCM structurés avec les bonnes réponses.
-            </p>
-
-            <div class="features" aria-label="Fonctionnalités principales">
-                <div class="feature">
-                    <strong>Multi-documents</strong>
-                    <span>PDF, TXT, DOCX et notebooks IPYNB peuvent être combinés dans une même génération.</span>
-                </div>
-                <div class="feature">
-                    <strong>Modèles IA</strong>
-                    <span>La liste se synchronise automatiquement avec France Student.</span>
-                </div>
-                <div class="feature">
-                    <strong>Export simple</strong>
-                    <span>Les résultats peuvent ensuite être téléchargés en TXT ou PDF.</span>
-                </div>
-            </div>
-        </section>
-
-        <section class="panel" aria-label="Formulaire de génération">
-            <div class="container">
-                <div class="form-header">
-                    <h2>Créer un nouveau QCM</h2>
-                    <p>Configure ta génération en quelques secondes.</p>
-                </div>
-
-                <form action="/generate" method="POST" enctype="multipart/form-data">
-                    <div class="form-group">
-                        <label><span class="label-icon">✦</span> Modèle IA</label>
-                        <div id="modelPicker" class="model-picker" aria-label="Choisir un modèle IA"></div>
-                        <input type="hidden" id="llmId" name="llmId" value="" required>
-                        <input type="hidden" id="llm_name" name="llm_name" value="">
-                        <small id="modelStatus" class="model-status">Modèles chargés. Vérification des nouveautés en arrière-plan…</small>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="file"><span class="label-icon">↥</span> Documents de cours</label>
-                        <input type="file" id="file" name="file" accept=".pdf,.txt,.docx,.ipynb" multiple required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="num_questions"><span class="label-icon">#</span> Nombre de questions</label>
-                        <input type="number" id="num_questions" name="num_questions" min="1" max="100" placeholder="Ex. 10" required>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="difficulty"><span class="label-icon">◆</span> Niveau de difficulté</label>
-                        <select id="difficulty" name="difficulty">
-                            <option value="mixte">Mixte (recommandé)</option>
-                            <option value="facile">Facile</option>
-                            <option value="intermédiaire">Intermédiaire</option>
-                            <option value="difficile">Difficile</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="custom_instructions"><span class="label-icon">✎</span> Consignes personnalisées <span class="optional-label">Optionnel</span></label>
-                        <textarea id="custom_instructions" name="custom_instructions" maxlength="1000" placeholder="Ex. Concentre-toi sur les définitions et ajoute des pièges fréquents."></textarea>
-                        <small class="field-hint">Ces consignes s’appliqueront à toutes les questions générées.</small>
-                    </div>
-
-                    <button class="submit-button" type="submit">Générer mon QCM</button>
-                </form>
-
-                <div class="note">
-                    <strong>Astuce</strong>
-                    <span>Pour de meilleurs résultats, utilise des documents avec du texte sélectionnable plutôt que des scans.</span>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <script>
-        window.initialAgentsState = JSON.parse(document.getElementById('initialAgentsState').textContent);
-
-        function getProviderInitials(provider) {
-            return (provider || 'IA')
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0].toUpperCase())
-                .join('') || 'IA';
-        }
-
-        const CLAUDE_LOGO_URL = 'https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg';
-        const DEEPSEEK_LOGO_URL = '{{ url_for("static", filename="logos/deepseek.svg") }}';
-
-        function getProviderLogo(provider) {
-            const providerKey = (provider || '').toLowerCase();
-
-            const knownLogos = [
-                ['anthropic', 'https://unpkg.com/simple-icons@v11/icons/anthropic.svg'],
-                ['claude', CLAUDE_LOGO_URL],
-                ['google', 'https://unpkg.com/simple-icons@v11/icons/google.svg'],
-                ['gemini', 'https://unpkg.com/simple-icons@v11/icons/googlegemini.svg'],
-                ['mistralai', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
-                ['mistral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
-                ['openai', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['meta', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['llama', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['xai', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
-                ['grok', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
-                ['deepseek', DEEPSEEK_LOGO_URL],
-                ['qwen', 'https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg'],
-                ['france student', 'https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60'],
-            ];
-
-            const match = knownLogos.find(([key]) => providerKey.includes(key));
-            return match ? match[1] : '';
-        }
-
-        function getModelLogo(modelName = '') {
-            const modelKey = (modelName || '').toLowerCase();
-
-            const knownLogos = [
-                ['claude', CLAUDE_LOGO_URL],
-                ['deepseek', DEEPSEEK_LOGO_URL],
-                ['chatgpt', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['gpt-5', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['gpt-4', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['gpt-3', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['gpt', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['openai', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['o1', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['o3', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['o4', 'https://unpkg.com/simple-icons@v11/icons/openai.svg'],
-                ['gemini', 'https://unpkg.com/simple-icons@v11/icons/googlegemini.svg'],
-                ['gemma', 'https://unpkg.com/simple-icons@v11/icons/google.svg'],
-                ['mistralai', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
-                ['mixtral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
-                ['mistral', 'https://unpkg.com/simple-icons@v11/icons/mistralai.svg'],
-                ['llama-4', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['llama-3', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['llama', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['meta', 'https://unpkg.com/simple-icons@v11/icons/meta.svg'],
-                ['grok', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
-                ['xai', 'https://unpkg.com/simple-icons@v11/icons/x.svg'],
-                ['qwen', 'https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg'],
-            ];
-
-            const match = knownLogos.find(([key]) => modelKey.includes(key));
-            return match ? match[1] : '';
-        }
-
-        function createLogoElement(label, logoUrl, className = 'model-logo') {
-            const resolvedLogoUrl = logoUrl;
-
-            if (resolvedLogoUrl) {
-                const logo = document.createElement('img');
-                logo.className = className;
-                logo.src = resolvedLogoUrl;
-                logo.alt = `Logo ${label}`;
-                logo.loading = 'lazy';
-                logo.onerror = () => {
-                    const fallback = document.createElement('span');
-                    fallback.className = className === 'model-provider-logo'
-                        ? 'model-provider-logo-fallback'
-                        : 'model-logo-fallback';
-                    fallback.textContent = getProviderInitials(label);
-                    logo.replaceWith(fallback);
-                };
-                return logo;
+                margin: 0 0 8px;
+                color: #111827;
+                font-size: 28px;
+                letter-spacing: -0.03em;
             }
 
-            const fallback = document.createElement('span');
-            fallback.className = className === 'model-provider-logo'
-                ? 'model-provider-logo-fallback'
-                : 'model-logo-fallback';
-            fallback.textContent = getProviderInitials(label);
-            return fallback;
-        }
-
-        function sortAgentsByProvider(agents) {
-            return [...(agents || [])].sort((a, b) => {
-                const providerCompare = (a.modelProvider || '').localeCompare(b.modelProvider || '', 'fr', { sensitivity: 'base' });
-                if (providerCompare !== 0) return providerCompare;
-                return (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' });
-            });
-        }
-
-        // Keep the root page aligned with /chat: France Student's isDefault flag
-        // determines the model selected for a new conversation/QCM.
-        function getDefaultModelId(modelList) {
-            return modelList.find((agent) => agent.isDefault === true)?.id
-                || modelList[0]?.id
-                || '';
-        }
-
-        function updateSelectedModelName() {
-            const llmIdInput = document.getElementById('llmId');
-            const llmNameInput = document.getElementById('llm_name');
-            const selectedButton = document.querySelector('.model-option.is-selected');
-
-            if (selectedButton) {
-                llmIdInput.value = selectedButton.dataset.id;
-                llmNameInput.value = selectedButton.dataset.name;
+            .form-header p {
+                margin: 0;
+                color: var(--muted);
+                line-height: 1.55;
             }
-        }
 
-        function setModelMenuOpen(isOpen) {
-            const picker = document.getElementById('modelPicker');
-            const trigger = picker.querySelector('.model-trigger');
-            picker.classList.toggle('is-open', isOpen);
-            if (trigger) {
-                trigger.setAttribute('aria-expanded', String(isOpen));
+            .form-group {
+                margin-bottom: 20px;
             }
-        }
 
-        function selectAgent(agentId, closeMenu = true, agents = window.initialAgentsState.agents || []) {
-            document.querySelectorAll('.model-option').forEach((button) => {
-                const isSelected = button.dataset.id === agentId;
-                button.classList.toggle('is-selected', isSelected);
-                button.setAttribute('aria-checked', String(isSelected));
-                button.tabIndex = isSelected ? 0 : -1;
-            });
-            updateSelectedModelName();
-            updateModelTrigger(agentId, agents);
-            if (closeMenu) {
-                setModelMenuOpen(false);
+            label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 8px;
+                color: #334155;
+                font-size: 14px;
+                font-weight: 700;
             }
-        }
 
-        function updateModelTrigger(agentId, agents = window.initialAgentsState.agents || []) {
-            const picker = document.getElementById('modelPicker');
-            const triggerContent = picker.querySelector('.model-trigger-content');
-            const agent = agents.find((item) => item.id === agentId);
-            if (!triggerContent || !agent) return;
+            .optional-label {
+                color: var(--muted);
+                font-size: 12px;
+                font-weight: 500;
+            }
 
-            const provider = agent.modelProvider || 'Autre';
-            triggerContent.replaceChildren(
-                createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), 'model-logo'),
-            );
-            const text = document.createElement('span');
-            text.className = 'model-text';
-            text.innerHTML = '<span class="model-name"></span><span class="model-provider"></span>';
-            text.querySelector('.model-name').textContent = agent.name;
-            text.querySelector('.model-provider').textContent = provider;
-            triggerContent.appendChild(text);
-        }
+            .label-icon {
+                display: inline-grid;
+                place-items: center;
+                width: 26px;
+                height: 26px;
+                border-radius: 9px;
+                background: #eef2ff;
+                color: var(--primary);
+            }
 
-        function renderAgents(agents) {
-            const picker = document.getElementById('modelPicker');
-            const previousValue = document.getElementById('llmId').value;
-            const sortedAgents = sortAgentsByProvider(agents);
-            const selectedAgent = sortedAgents.find((agent) => agent.id === previousValue)
-                || sortedAgents.find((agent) => agent.id === getDefaultModelId(sortedAgents))
-                || sortedAgents[0];
+            input[type="file"],
+            input[type="number"],
+            textarea,
+            select {
+                width: 100%;
+                border: 1px solid var(--line);
+                border-radius: 16px;
+                background: #f8fafc;
+                color: #0f172a;
+                font: inherit;
+                font-size: 15px;
+                transition:
+                    border-color 0.2s ease,
+                    box-shadow 0.2s ease,
+                    background 0.2s ease;
+            }
 
-            picker.replaceChildren();
-            picker.classList.remove('is-open');
+            input[type="number"],
+            textarea,
+            select {
+                padding: 0 16px;
+            }
 
-            const trigger = document.createElement('button');
-            trigger.type = 'button';
-            trigger.className = 'model-trigger';
-            trigger.setAttribute('aria-haspopup', 'listbox');
-            trigger.setAttribute('aria-expanded', 'false');
-            trigger.setAttribute('aria-label', 'Afficher les modèles IA disponibles');
-            const triggerContent = document.createElement('span');
-            triggerContent.className = 'model-trigger-content';
-            trigger.appendChild(triggerContent);
-            const chevron = document.createElement('span');
-            chevron.className = 'model-trigger-chevron';
-            chevron.setAttribute('aria-hidden', 'true');
-            trigger.appendChild(chevron);
-            trigger.addEventListener('click', () => setModelMenuOpen(!picker.classList.contains('is-open')));
-            picker.appendChild(trigger);
+            input[type="number"],
+            select {
+                height: 54px;
+            }
 
-            const menu = document.createElement('div');
-            menu.className = 'model-menu';
-            menu.setAttribute('role', 'radiogroup');
-            menu.setAttribute('aria-label', 'Modèles IA disponibles');
-            picker.appendChild(menu);
+            textarea {
+                width: 100%;
+                min-height: 112px;
+                padding: 14px 16px;
+                resize: vertical;
+                line-height: 1.5;
+            }
 
-            let currentProvider = null;
-            let currentGroup = null;
+            input[type="file"] {
+                padding: 13px;
+                cursor: pointer;
+            }
 
-            sortedAgents.forEach((agent) => {
-                const provider = agent.modelProvider || 'Autre';
-                if (provider !== currentProvider) {
-                    currentProvider = provider;
-                    currentGroup = document.createElement('div');
-                    currentGroup.className = 'model-provider-group';
+            input[type="file"]::file-selector-button {
+                margin-right: 14px;
+                border: 0;
+                border-radius: 12px;
+                padding: 10px 14px;
+                background: #e0e7ff;
+                color: var(--primary-dark);
+                font-weight: 800;
+                cursor: pointer;
+            }
 
-                    const title = document.createElement('div');
-                    title.className = 'model-provider-title';
-                    title.appendChild(createLogoElement(provider, agent.providerLogo || getProviderLogo(provider), 'model-provider-logo'));
-                    title.appendChild(document.createTextNode(provider));
-                    currentGroup.appendChild(title);
-                    menu.appendChild(currentGroup);
+            input[type="file"]:focus,
+            input[type="number"]:focus,
+            textarea:focus,
+            select:focus {
+                outline: none;
+                border-color: var(--primary);
+                background: #ffffff;
+                box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+            }
+
+            .model-status {
+                display: block;
+                margin-top: 8px;
+                color: var(--muted);
+                font-size: 13px;
+                line-height: 1.4;
+            }
+
+            .field-hint {
+                display: block;
+                margin-top: 8px;
+                color: var(--muted);
+                font-size: 13px;
+                line-height: 1.4;
+            }
+
+            .model-picker {
+                position: relative;
+            }
+
+            .model-trigger {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 60px;
+                padding: 12px;
+                border: 1px solid var(--line);
+                border-radius: 16px;
+                background: #f8fafc;
+                color: #0f172a;
+                text-align: left;
+                cursor: pointer;
+                transition:
+                    border-color 0.2s ease,
+                    box-shadow 0.2s ease,
+                    background 0.2s ease;
+            }
+
+            .model-trigger:hover,
+            .model-picker.is-open .model-trigger {
+                border-color: var(--primary);
+                background: #ffffff;
+                box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+            }
+
+            .model-trigger-chevron {
+                flex: 0 0 auto;
+                width: 11px;
+                height: 11px;
+                margin-left: auto;
+                border-right: 2px solid #475569;
+                border-bottom: 2px solid #475569;
+                transform: rotate(45deg) translateY(-3px);
+                transition: transform 0.2s ease;
+            }
+
+            .model-trigger-content {
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+
+            .model-picker.is-open .model-trigger-chevron {
+                transform: rotate(225deg) translateY(-1px);
+            }
+
+            .model-menu {
+                position: absolute;
+                z-index: 20;
+                top: calc(100% + 8px);
+                left: 0;
+                right: 0;
+                display: none;
+                max-height: 310px;
+                padding: 8px;
+                overflow-y: auto;
+                border: 1px solid #cbd5e1;
+                border-radius: 18px;
+                background: #ffffff;
+                box-shadow: 0 20px 44px rgba(15, 23, 42, 0.2);
+            }
+
+            .model-picker.is-open .model-menu {
+                display: grid;
+                gap: 10px;
+            }
+
+            .model-provider-group {
+                display: grid;
+                gap: 8px;
+            }
+
+            .model-provider-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 10px 4px 2px;
+                color: #475569;
+                font-size: 12px;
+                font-weight: 800;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+            }
+
+            .model-provider-logo,
+            .model-provider-logo-fallback {
+                flex: 0 0 auto;
+                width: 22px;
+                height: 22px;
+                border-radius: 8px;
+                background: #ffffff;
+            }
+
+            .model-provider-logo {
+                padding: 4px;
+                object-fit: contain;
+                border: 1px solid #e2e8f0;
+            }
+
+            .model-provider-logo-fallback {
+                display: inline-grid;
+                place-items: center;
+                background: linear-gradient(135deg, #4f46e5, #06b6d4);
+                color: #ffffff;
+                font-size: 9px;
+                font-weight: 900;
+                letter-spacing: 0;
+            }
+
+            .model-option {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px;
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                background: #f8fafc;
+                color: #0f172a;
+                text-align: left;
+                cursor: pointer;
+                transition:
+                    border-color 0.2s ease,
+                    box-shadow 0.2s ease,
+                    background 0.2s ease,
+                    transform 0.2s ease;
+            }
+
+            .model-option:hover {
+                transform: translateY(-1px);
+                border-color: #c7d2fe;
+                background: #ffffff;
+                box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+            }
+
+            .model-option.is-selected {
+                border-color: var(--primary);
+                background: #eef2ff;
+                box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+            }
+
+            .model-option.is-selected::after {
+                content: "✓";
+                margin-left: auto;
+                color: var(--primary-dark);
+                font-size: 18px;
+                font-weight: 900;
+            }
+
+            .model-logo,
+            .model-logo-fallback {
+                flex: 0 0 auto;
+                width: 34px;
+                height: 34px;
+                border-radius: 12px;
+                background: #ffffff;
+            }
+
+            .model-logo {
+                padding: 7px;
+                object-fit: contain;
+                border: 1px solid #e2e8f0;
+            }
+
+            .model-logo-fallback {
+                display: inline-grid;
+                place-items: center;
+                background: linear-gradient(135deg, #4f46e5, #06b6d4);
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 900;
+            }
+
+            .model-text {
+                min-width: 0;
+                display: grid;
+                gap: 2px;
+            }
+
+            .model-name {
+                overflow: hidden;
+                font-size: 14px;
+                font-weight: 800;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .model-provider {
+                color: var(--muted);
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            .submit-button {
+                position: relative;
+                width: 100%;
+                min-height: 58px;
+                margin-top: 6px;
+                border: none;
+                border-radius: 18px;
+                background: linear-gradient(135deg, var(--primary), var(--accent));
+                color: white;
+                font-size: 16px;
+                font-weight: 800;
+                letter-spacing: -0.01em;
+                cursor: pointer;
+                box-shadow: 0 18px 35px rgba(79, 70, 229, 0.3);
+                transition:
+                    transform 0.2s ease,
+                    box-shadow 0.2s ease,
+                    filter 0.2s ease;
+            }
+
+            .submit-button:hover {
+                transform: translateY(-2px);
+                filter: saturate(1.1);
+                box-shadow: 0 24px 42px rgba(79, 70, 229, 0.38);
+            }
+
+            .submit-button:active {
+                transform: translateY(0);
+            }
+
+            .note {
+                display: flex;
+                gap: 10px;
+                margin-top: 18px;
+                padding: 14px;
+                border-radius: 18px;
+                background: #f0fdfa;
+                color: #0f766e;
+                font-size: 13px;
+                line-height: 1.45;
+            }
+
+            @media screen and (max-width: 980px) {
+                .page {
+                    grid-template-columns: 1fr;
+                    gap: 28px;
+                    padding: 34px 0;
                 }
 
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'model-option';
-                button.dataset.id = agent.id;
-                button.dataset.name = agent.name;
-                button.setAttribute('role', 'radio');
-                button.setAttribute('aria-checked', 'false');
-                button.addEventListener('click', () => selectAgent(agent.id, true, sortedAgents));
-
-                button.appendChild(createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), 'model-logo'));
-
-                const text = document.createElement('span');
-                text.className = 'model-text';
-                text.innerHTML = `<span class="model-name"></span><span class="model-provider"></span>`;
-                text.querySelector('.model-name').textContent = agent.name;
-                text.querySelector('.model-provider').textContent = provider;
-                button.appendChild(text);
-
-                currentGroup.appendChild(button);
-            });
-
-            if (selectedAgent) {
-                selectAgent(selectedAgent.id, false, sortedAgents);
-            }
-        }
-
-        async function refreshAgentsInBackground() {
-            const status = document.getElementById('modelStatus');
-            const currentSignature = window.initialAgentsState.signature;
-
-            try {
-                const response = await fetch('/getagents?refresh=1');
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.error || 'Erreur lors de la récupération des agents');
+                .hero {
+                    text-align: center;
                 }
 
-                if (data.signature && data.signature !== currentSignature) {
-                    window.initialAgentsState = data;
-                    renderAgents(data.agents || []);
-                    status.textContent = 'Nouveaux modèles détectés : liste mise à jour.';
-                    return;
+                .hero p {
+                    margin: 0 auto;
                 }
 
-                status.textContent = 'Liste des modèles à jour.';
-            } catch (error) {
-                console.error(error);
-                status.textContent = 'Impossible de vérifier les nouveaux modèles pour le moment.';
+                .features {
+                    max-width: 680px;
+                    margin-left: auto;
+                    margin-right: auto;
+                }
             }
-        }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            renderAgents(window.initialAgentsState.agents || []);
-            refreshAgentsInBackground();
-            document.addEventListener('click', (event) => {
-                const picker = document.getElementById('modelPicker');
-                if (picker && !picker.contains(event.target)) {
+            @media screen and (max-width: 640px) {
+                .page {
+                    width: min(100% - 24px, 1180px);
+                }
+
+                .features {
+                    grid-template-columns: 1fr;
+                }
+
+                .container {
+                    padding: 24px;
+                    border-radius: 26px;
+                }
+
+                .form-header h2 {
+                    font-size: 24px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main class="page">
+            <section class="hero" aria-labelledby="page-title">
+                <div class="badge"><span class="badge-dot"></span> Génération de QCM assistée par IA</div>
+                <h1 id="page-title">
+                    Transforme tes cours en <span class="gradient-text">QCM prêts à réviser</span>.
+                </h1>
+                <p>
+                    Dépose un ou plusieurs documents, choisis le modèle IA, indique le nombre de questions et
+                    obtiens automatiquement des QCM structurés avec les bonnes réponses.
+                </p>
+
+                <div class="features" aria-label="Fonctionnalités principales">
+                    <div class="feature">
+                        <strong>Multi-documents</strong>
+                        <span
+                            >PDF, TXT, DOCX et notebooks IPYNB peuvent être combinés dans une même
+                            génération.</span
+                        >
+                    </div>
+                    <div class="feature">
+                        <strong>Modèles IA</strong>
+                        <span>La liste se synchronise automatiquement avec France Student.</span>
+                    </div>
+                    <div class="feature">
+                        <strong>Export simple</strong>
+                        <span>Les résultats peuvent ensuite être téléchargés en TXT ou PDF.</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel" aria-label="Formulaire de génération">
+                <div class="container">
+                    <div class="form-header">
+                        <h2>Créer un nouveau QCM</h2>
+                        <p>Configure ta génération en quelques secondes.</p>
+                    </div>
+
+                    <form action="/generate" method="POST" enctype="multipart/form-data">
+                        <div class="form-group">
+                            <label><span class="label-icon">✦</span> Modèle IA</label>
+                            <div
+                                id="modelPicker"
+                                class="model-picker"
+                                aria-label="Choisir un modèle IA"
+                            ></div>
+                            <input type="hidden" id="llmId" name="llmId" value="" required />
+                            <input type="hidden" id="llm_name" name="llm_name" value="" />
+                            <small id="modelStatus" class="model-status"
+                                >Modèles chargés. Vérification des nouveautés en arrière-plan…</small
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="file"><span class="label-icon">↥</span> Documents de cours</label>
+                            <input
+                                type="file"
+                                id="file"
+                                name="file"
+                                accept=".pdf,.txt,.docx,.ipynb"
+                                multiple
+                                required
+                            />
+                        </div>
+
+                        <div class="form-group">
+                            <label for="num_questions"
+                                ><span class="label-icon">#</span> Nombre de questions</label
+                            >
+                            <input
+                                type="number"
+                                id="num_questions"
+                                name="num_questions"
+                                min="1"
+                                max="100"
+                                placeholder="Ex. 10"
+                                required
+                            />
+                        </div>
+
+                        <div class="form-group">
+                            <label for="difficulty"
+                                ><span class="label-icon">◆</span> Niveau de difficulté</label
+                            >
+                            <select id="difficulty" name="difficulty">
+                                <option value="mixte">Mixte (recommandé)</option>
+                                <option value="facile">Facile</option>
+                                <option value="intermédiaire">Intermédiaire</option>
+                                <option value="difficile">Difficile</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="custom_instructions"
+                                ><span class="label-icon">✎</span> Consignes personnalisées
+                                <span class="optional-label">Optionnel</span></label
+                            >
+                            <textarea
+                                id="custom_instructions"
+                                name="custom_instructions"
+                                maxlength="1000"
+                                placeholder="Ex. Concentre-toi sur les définitions et ajoute des pièges fréquents."
+                            ></textarea>
+                            <small class="field-hint"
+                                >Ces consignes s’appliqueront à toutes les questions générées.</small
+                            >
+                        </div>
+
+                        <button class="submit-button" type="submit">Générer mon QCM</button>
+                    </form>
+
+                    <div class="note">
+                        <strong>Astuce</strong>
+                        <span
+                            >Pour de meilleurs résultats, utilise des documents avec du texte sélectionnable
+                            plutôt que des scans.</span
+                        >
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <script>
+            window.initialAgentsState = JSON.parse(document.getElementById("initialAgentsState").textContent);
+
+            function getProviderInitials(provider) {
+                return (
+                    (provider || "IA")
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((part) => part[0].toUpperCase())
+                        .join("") || "IA"
+                );
+            }
+
+            const CLAUDE_LOGO_URL = "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/claude.svg";
+            const DEEPSEEK_LOGO_URL = '{{ url_for("static", filename="logos/deepseek.svg") }}';
+
+            function getProviderLogo(provider) {
+                const providerKey = (provider || "").toLowerCase();
+
+                const knownLogos = [
+                    ["anthropic", "https://unpkg.com/simple-icons@v11/icons/anthropic.svg"],
+                    ["claude", CLAUDE_LOGO_URL],
+                    ["google", "https://unpkg.com/simple-icons@v11/icons/google.svg"],
+                    ["gemini", "https://unpkg.com/simple-icons@v11/icons/googlegemini.svg"],
+                    ["mistralai", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"],
+                    ["mistral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"],
+                    ["openai", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["meta", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["llama", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["xai", "https://unpkg.com/simple-icons@v11/icons/x.svg"],
+                    ["grok", "https://unpkg.com/simple-icons@v11/icons/x.svg"],
+                    ["deepseek", DEEPSEEK_LOGO_URL],
+                    ["qwen", "https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg"],
+                    [
+                        "france student",
+                        "https://lh3.googleusercontent.com/DgNks_W8pWExZdTIdEoCPAPCy6-6m04pT9fwXsUmZASDhgr7-weCggvIDdm49BA11lM7K5s7WtZ2l-4O8Iqo_Gww4FM1WwwaGEvejXl9Bq8ER5xqDJao=h60",
+                    ],
+                ];
+
+                const match = knownLogos.find(([key]) => providerKey.includes(key));
+                return match ? match[1] : "";
+            }
+
+            function getModelLogo(modelName = "") {
+                const modelKey = (modelName || "").toLowerCase();
+
+                const knownLogos = [
+                    ["claude", CLAUDE_LOGO_URL],
+                    ["deepseek", DEEPSEEK_LOGO_URL],
+                    ["chatgpt", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["gpt-5", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["gpt-4", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["gpt-3", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["gpt", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["openai", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["o1", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["o3", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["o4", "https://unpkg.com/simple-icons@v11/icons/openai.svg"],
+                    ["gemini", "https://unpkg.com/simple-icons@v11/icons/googlegemini.svg"],
+                    ["gemma", "https://unpkg.com/simple-icons@v11/icons/google.svg"],
+                    ["mistralai", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"],
+                    ["mixtral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"],
+                    ["mistral", "https://unpkg.com/simple-icons@v11/icons/mistralai.svg"],
+                    ["llama-4", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["llama-3", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["llama", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["meta", "https://unpkg.com/simple-icons@v11/icons/meta.svg"],
+                    ["grok", "https://unpkg.com/simple-icons@v11/icons/x.svg"],
+                    ["xai", "https://unpkg.com/simple-icons@v11/icons/x.svg"],
+                    ["qwen", "https://unpkg.com/simple-icons@v11/icons/alibabacloud.svg"],
+                ];
+
+                const match = knownLogos.find(([key]) => modelKey.includes(key));
+                return match ? match[1] : "";
+            }
+
+            function createLogoElement(label, logoUrl, className = "model-logo") {
+                const resolvedLogoUrl = logoUrl;
+
+                if (resolvedLogoUrl) {
+                    const logo = document.createElement("img");
+                    logo.className = className;
+                    logo.src = resolvedLogoUrl;
+                    logo.alt = `Logo ${label}`;
+                    logo.loading = "lazy";
+                    logo.onerror = () => {
+                        const fallback = document.createElement("span");
+                        fallback.className =
+                            className === "model-provider-logo"
+                                ? "model-provider-logo-fallback"
+                                : "model-logo-fallback";
+                        fallback.textContent = getProviderInitials(label);
+                        logo.replaceWith(fallback);
+                    };
+                    return logo;
+                }
+
+                const fallback = document.createElement("span");
+                fallback.className =
+                    className === "model-provider-logo"
+                        ? "model-provider-logo-fallback"
+                        : "model-logo-fallback";
+                fallback.textContent = getProviderInitials(label);
+                return fallback;
+            }
+
+            function sortAgentsByProvider(agents) {
+                return [...(agents || [])].sort((a, b) => {
+                    const providerCompare = (a.modelProvider || "").localeCompare(
+                        b.modelProvider || "",
+                        "fr",
+                        { sensitivity: "base" },
+                    );
+                    if (providerCompare !== 0) return providerCompare;
+                    return (a.name || "").localeCompare(b.name || "", "fr", { sensitivity: "base" });
+                });
+            }
+
+            // Keep the root page aligned with /chat: France Student's isDefault flag
+            // determines the model selected for a new conversation/QCM.
+            function getDefaultModelId(modelList) {
+                return modelList.find((agent) => agent.isDefault === true)?.id || modelList[0]?.id || "";
+            }
+
+            function updateSelectedModelName() {
+                const llmIdInput = document.getElementById("llmId");
+                const llmNameInput = document.getElementById("llm_name");
+                const selectedButton = document.querySelector(".model-option.is-selected");
+
+                if (selectedButton) {
+                    llmIdInput.value = selectedButton.dataset.id;
+                    llmNameInput.value = selectedButton.dataset.name;
+                }
+            }
+
+            function setModelMenuOpen(isOpen) {
+                const picker = document.getElementById("modelPicker");
+                const trigger = picker.querySelector(".model-trigger");
+                picker.classList.toggle("is-open", isOpen);
+                if (trigger) {
+                    trigger.setAttribute("aria-expanded", String(isOpen));
+                }
+            }
+
+            function selectAgent(agentId, closeMenu = true, agents = window.initialAgentsState.agents || []) {
+                document.querySelectorAll(".model-option").forEach((button) => {
+                    const isSelected = button.dataset.id === agentId;
+                    button.classList.toggle("is-selected", isSelected);
+                    button.setAttribute("aria-checked", String(isSelected));
+                    button.tabIndex = isSelected ? 0 : -1;
+                });
+                updateSelectedModelName();
+                updateModelTrigger(agentId, agents);
+                if (closeMenu) {
                     setModelMenuOpen(false);
                 }
-            });
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape') {
-                    setModelMenuOpen(false);
+            }
+
+            function updateModelTrigger(agentId, agents = window.initialAgentsState.agents || []) {
+                const picker = document.getElementById("modelPicker");
+                const triggerContent = picker.querySelector(".model-trigger-content");
+                const agent = agents.find((item) => item.id === agentId);
+                if (!triggerContent || !agent) return;
+
+                const provider = agent.modelProvider || "Autre";
+                triggerContent.replaceChildren(
+                    createLogoElement(agent.name, agent.modelLogo || getModelLogo(agent.name), "model-logo"),
+                );
+                const text = document.createElement("span");
+                text.className = "model-text";
+                text.innerHTML = '<span class="model-name"></span><span class="model-provider"></span>';
+                text.querySelector(".model-name").textContent = agent.name;
+                text.querySelector(".model-provider").textContent = provider;
+                triggerContent.appendChild(text);
+            }
+
+            function renderAgents(agents) {
+                const picker = document.getElementById("modelPicker");
+                const previousValue = document.getElementById("llmId").value;
+                const sortedAgents = sortAgentsByProvider(agents);
+                const selectedAgent =
+                    sortedAgents.find((agent) => agent.id === previousValue) ||
+                    sortedAgents.find((agent) => agent.id === getDefaultModelId(sortedAgents)) ||
+                    sortedAgents[0];
+
+                picker.replaceChildren();
+                picker.classList.remove("is-open");
+
+                const trigger = document.createElement("button");
+                trigger.type = "button";
+                trigger.className = "model-trigger";
+                trigger.setAttribute("aria-haspopup", "listbox");
+                trigger.setAttribute("aria-expanded", "false");
+                trigger.setAttribute("aria-label", "Afficher les modèles IA disponibles");
+                const triggerContent = document.createElement("span");
+                triggerContent.className = "model-trigger-content";
+                trigger.appendChild(triggerContent);
+                const chevron = document.createElement("span");
+                chevron.className = "model-trigger-chevron";
+                chevron.setAttribute("aria-hidden", "true");
+                trigger.appendChild(chevron);
+                trigger.addEventListener("click", () =>
+                    setModelMenuOpen(!picker.classList.contains("is-open")),
+                );
+                picker.appendChild(trigger);
+
+                const menu = document.createElement("div");
+                menu.className = "model-menu";
+                menu.setAttribute("role", "radiogroup");
+                menu.setAttribute("aria-label", "Modèles IA disponibles");
+                picker.appendChild(menu);
+
+                let currentProvider = null;
+                let currentGroup = null;
+
+                sortedAgents.forEach((agent) => {
+                    const provider = agent.modelProvider || "Autre";
+                    if (provider !== currentProvider) {
+                        currentProvider = provider;
+                        currentGroup = document.createElement("div");
+                        currentGroup.className = "model-provider-group";
+
+                        const title = document.createElement("div");
+                        title.className = "model-provider-title";
+                        title.appendChild(
+                            createLogoElement(
+                                provider,
+                                agent.providerLogo || getProviderLogo(provider),
+                                "model-provider-logo",
+                            ),
+                        );
+                        title.appendChild(document.createTextNode(provider));
+                        currentGroup.appendChild(title);
+                        menu.appendChild(currentGroup);
+                    }
+
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "model-option";
+                    button.dataset.id = agent.id;
+                    button.dataset.name = agent.name;
+                    button.setAttribute("role", "radio");
+                    button.setAttribute("aria-checked", "false");
+                    button.addEventListener("click", () => selectAgent(agent.id, true, sortedAgents));
+
+                    button.appendChild(
+                        createLogoElement(
+                            agent.name,
+                            agent.modelLogo || getModelLogo(agent.name),
+                            "model-logo",
+                        ),
+                    );
+
+                    const text = document.createElement("span");
+                    text.className = "model-text";
+                    text.innerHTML = `<span class="model-name"></span><span class="model-provider"></span>`;
+                    text.querySelector(".model-name").textContent = agent.name;
+                    text.querySelector(".model-provider").textContent = provider;
+                    button.appendChild(text);
+
+                    currentGroup.appendChild(button);
+                });
+
+                if (selectedAgent) {
+                    selectAgent(selectedAgent.id, false, sortedAgents);
                 }
+            }
+
+            async function refreshAgentsInBackground() {
+                const status = document.getElementById("modelStatus");
+                const currentSignature = window.initialAgentsState.signature;
+
+                try {
+                    const response = await fetch("/getagents?refresh=1");
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(data.error || "Erreur lors de la récupération des agents");
+                    }
+
+                    if (data.signature && data.signature !== currentSignature) {
+                        window.initialAgentsState = data;
+                        renderAgents(data.agents || []);
+                        status.textContent = "Nouveaux modèles détectés : liste mise à jour.";
+                        return;
+                    }
+
+                    status.textContent = "Liste des modèles à jour.";
+                } catch (error) {
+                    console.error(error);
+                    status.textContent = "Impossible de vérifier les nouveaux modèles pour le moment.";
+                }
+            }
+
+            document.addEventListener("DOMContentLoaded", () => {
+                renderAgents(window.initialAgentsState.agents || []);
+                refreshAgentsInBackground();
+                document.addEventListener("click", (event) => {
+                    const picker = document.getElementById("modelPicker");
+                    if (picker && !picker.contains(event.target)) {
+                        setModelMenuOpen(false);
+                    }
+                });
+                document.addEventListener("keydown", (event) => {
+                    if (event.key === "Escape") {
+                        setModelMenuOpen(false);
+                    }
+                });
             });
-        });
-    </script>
-</body>
+        </script>
+    </body>
 </html>
