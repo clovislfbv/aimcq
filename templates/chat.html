@@ -1049,7 +1049,47 @@
                         }),
                     );
                 }
-                async function submit() {
+                function whenVisible() {
+      if (document.visibilityState === "visible") return Promise.resolve();
+      return new Promise((resolve) => {
+          const check = () => {
+if (document.visibilityState !== "visible") return;
+       document.removeEventListener("visibilitychange", check);
+       resolve();
+          };
+          document.addEventListener("visibilitychange", check);
+      });
+         }
+  // Après une coupure réseau, récupère la réponse enregistrée côté serveur.
+         async function recover(text) {
+      if (!chatId) return false;
+      let previous = "";
+      for (let i = 0; i < 40; i++) {
+          await whenVisible();
+   try {
+       const d = await details(chatId);
+       const messages = [...(d.chatMessages || [])].sort(
+    (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
+       );
+       const asked = messages
+    .map((m) => m.role === "user" && content(m).startsWith(text))
+    .lastIndexOf(true);
+       const answer = asked < 0 ? "" : messages.slice(asked + 1).map(content).join("");
+       // Deux lectures identiques : la réponse n'est plus en cours d'écriture.
+       if (answer && answer === previous) {
+    remember(chatId, d.title || "Conversation sans titre");
+    show(d);
+    return true;
+       }
+       previous = answer;
+          } catch (_) {
+// Le réseau n'est pas forcément rétabli dès le retour sur la page.
+   }
+   await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      return false;
+  }
+  async function submit() {
                     let text = el.text.value.trim();
                     if ((!text && !pending.length) || busy) return;
                     stopDictation();
@@ -1066,9 +1106,11 @@
                     el.text.value = "";
                     pending = [];
                     renderFiles();
+                    let sent = false;
                     try {
-                        const up = await upload(files),
-                            r = await fetch("/chat/message", {
+                        const up = await upload(files);
+                        sent = true;
+                        const r = await fetch("/chat/message", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
                                 body: JSON.stringify({
@@ -1097,8 +1139,10 @@
                         }
                         renderModels();
                     } catch (e) {
+                        // Une connexion coupée donne une TypeError (« Load failed » sur Safari).
+                        const recovered = sent && e instanceof TypeError && (await recover(text));
                         t.remove();
-                        add("error", e.message);
+                        if (!recovered) add("error", e.message);
                     } finally {
                         busy = false;
                         el.send.disabled = false;
